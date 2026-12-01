@@ -80,3 +80,7 @@ A first startup using the default host ports collided with an existing MinIO sta
 ## Update 2026-12-01 (branch `feat/firebase-analytics`)
 - Flutter: optional Firebase Analytics behind an `Analytics` interface (`lib/core/analytics.dart`, `lib/core/firebase_env.dart`); config via `--dart-define-from-file=firebase.local.json` (git-ignored, template `firebase.example.json`). Default build and all existing tests run with `NoopAnalytics`.
 - New tests: `test/firebase_env_test.dart`. Verification pending CI (no Flutter SDK locally); offline syntax check passed.
+## Update 2026-12-01 (branch `feat/payment-reconcile`, roadmap P3)
+- Stripe provider reconciliation for missed webhooks: background job every `PSP_RECONCILE_MINUTES` (default 5) and `POST /admin/v1/payments/psp-reconcile` (admin, audited). Applies only evidence from Stripe (paid + matching amount → succeeded; cancelled → failed; unpaid > 24 h → cancel at Stripe, then failed); ambiguous cases are reported and left pending.
+- Stripe client: `FindByIntentID` (Search API, injection-safe id), `Cancel` (idempotent). Live-mode objects are still refused.
+- Verified: `go vet`, `go test -race ./...` all pass; stripe package coverage 93.8%; 10 targeted mutants all caught; OpenAPI parity 119/119. Not verified: against the real Stripe test API (no test account yet — Stripe mock first, per decision).

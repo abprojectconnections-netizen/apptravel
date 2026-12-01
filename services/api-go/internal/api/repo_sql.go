@@ -518,6 +518,23 @@ func (t *sqlTx) PendingIntents(uid int64) ([]*intentRec, error) {
 	return out, rows.Err()
 }
 
+func (t *sqlTx) StalePendingIntents(before time.Time, limit int) ([]*intentRec, error) {
+	rows, err := t.query(intentSelect+` WHERE status='pending' AND method IN ('card','promptpay') AND created_at < ? ORDER BY created_at, id LIMIT ?`, utc(before), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*intentRec
+	for rows.Next() {
+		pi, err := scanIntent(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, pi)
+	}
+	return out, rows.Err()
+}
+
 func (t *sqlTx) RecordPayment(bookingID int64, intentID, method string, amount float64, status string, now time.Time) error {
 	_, err := t.exec(`INSERT INTO payments (booking_id, intent_id, method, status, amount, confirmed_at) VALUES (?,?,?,?,?,?)
 		ON DUPLICATE KEY UPDATE intent_id=VALUES(intent_id), method=VALUES(method), status=VALUES(status), amount=VALUES(amount), confirmed_at=VALUES(confirmed_at)`,

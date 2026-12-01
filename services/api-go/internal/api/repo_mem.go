@@ -424,6 +424,26 @@ func (m *memRepo) PendingIntents(uid int64) ([]*intentRec, error) {
 	return out, nil
 }
 
+func (m *memRepo) StalePendingIntents(before time.Time, limit int) ([]*intentRec, error) {
+	var out []*intentRec
+	for _, pi := range m.intents {
+		if pi.Status == "pending" && pi.Created.Before(before) && (pi.Method == "card" || pi.Method == "promptpay") {
+			cp := *pi
+			out = append(out, &cp)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Created.Equal(out[j].Created) {
+			return out[i].Created.Before(out[j].Created)
+		}
+		return out[i].ID < out[j].ID
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 func (m *memRepo) RecordPayment(bookingID int64, intentID, method string, amount float64, status string, now time.Time) error {
 	m.pays[bookingID] = &payRec{intent: intentID, method: method, status: status, amount: amount, at: now}
 	return nil

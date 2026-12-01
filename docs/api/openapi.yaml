@@ -2528,6 +2528,49 @@ paths:
             application/json:
               schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/ReconcileIssue' } }, total: { type: integer }, balanced: { type: boolean } } }
 
+  /admin/v1/payments/psp-reconcile:
+    servers:
+      - url: http://localhost:8080
+    post:
+      tags: [Admin portal]
+      summary: Check pending Stripe (test-mode) intents against Stripe and repair missed webhooks
+      description: >-
+        Runs one batch (up to 100 card/PromptPay intents pending for more than 10 minutes). Paid at Stripe with a
+        matching amount/currency -> succeeded; cancelled at Stripe -> failed; unpaid for more than 24 h -> cancelled
+        at Stripe, then failed. Amount mismatches, intents missing at Stripe and provider errors are reported and
+        left pending. The same job runs every PSP_RECONCILE_MINUTES (default 5). Audited.
+      operationId: adminPspReconcile
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: Stripe test mode is not configured
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  checked: { type: integer }
+                  succeeded: { type: integer }
+                  failed: { type: integer }
+                  abandoned: { type: integer }
+                  stillOpen: { type: integer }
+                  startedAt: { type: string, format: date-time }
+                  finishedAt: { type: string, format: date-time }
+                  issues:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        intentId: { type: string }
+                        kind: { type: string, enum: [amount_mismatch, missing_at_provider, ambiguous, provider_error, unknown_status] }
+                        detail: { type: string }
+
   /admin/v1/payments/{bookingId}/refund:
     servers:
       - url: http://localhost:8080

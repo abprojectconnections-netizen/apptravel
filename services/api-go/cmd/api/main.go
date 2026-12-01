@@ -72,9 +72,13 @@ func main() {
 		addr := cfg.RedisAddr
 		checks["redis"] = func(ctx context.Context) error { return db.PingRedis(ctx, addr) }
 	}
+	apiSrv := api.New(cfg, log, checks, opts...)
+	bg, stopBG := context.WithCancel(context.Background())
+	defer stopBG()
+	go apiSrv.RunPSPReconciler(bg, time.Duration(cfg.PSPReconcileMinutes)*time.Minute)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpx.RateLimit(httpx.SecurityHeaders(httpx.Chain(api.New(cfg, log, checks, opts...).Handler(), log, cfg.AppEnv == "dev")), httpx.Limits{PerMinute: cfg.RateLimitPerMin, AuthPerMinute: cfg.AuthRateLimitPerMin, TrustProxy: cfg.TrustProxy}),
+		Handler:           httpx.RateLimit(httpx.SecurityHeaders(httpx.Chain(apiSrv.Handler(), log, cfg.AppEnv == "dev")), httpx.Limits{PerMinute: cfg.RateLimitPerMin, AuthPerMinute: cfg.AuthRateLimitPerMin, TrustProxy: cfg.TrustProxy}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -89,6 +93,7 @@ func main() {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
+	stopBG()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)

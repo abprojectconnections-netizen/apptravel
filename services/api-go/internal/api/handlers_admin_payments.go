@@ -14,6 +14,7 @@ func (s *Server) adminPaymentRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /admin/v1/payments", p(s.adminListPayments))
 	m.HandleFunc("GET /admin/v1/payments/summary", p(s.adminPaymentSummary))
 	m.HandleFunc("GET /admin/v1/payments/reconciliation", p(s.adminReconciliation))
+	m.HandleFunc("POST /admin/v1/payments/psp-reconcile", p(s.adminPSPReconcile))
 	m.HandleFunc("POST /admin/v1/payments/{bookingId}/refund", p(s.adminRefundPayment))
 }
 

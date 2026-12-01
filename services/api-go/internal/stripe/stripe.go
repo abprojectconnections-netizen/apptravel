@@ -141,3 +141,112 @@ func Sign(payload []byte, secret string, at time.Time) string {
 	mac.Write(payload)
 	return "t=" + ts + ",v1=" + hex.EncodeToString(mac.Sum(nil))
 }
+
+// Remote is the provider-side view of a PaymentIntent used for reconciliation.
+type Remote struct {
+	ID       string
+	Status   string // requires_payment_method, requires_confirmation, requires_action, processing, requires_capture, canceled, succeeded
+	Amount   int64
+	Currency string
+	Metadata map[string]string
+}
+
+type remoteJSON struct {
+	ID       string            `json:"id"`
+	Status   string            `json:"status"`
+	Amount   int64             `json:"amount"`
+	Currency string            `json:"currency"`
+	Livemode bool              `json:"livemode"`
+	Metadata map[string]string `json:"metadata"`
+}
+
+func (r remoteJSON) toRemote() Remote {
+	return Remote{ID: r.ID, Status: r.Status, Amount: r.Amount, Currency: r.Currency, Metadata: r.Metadata}
+}
+
+// ErrAmbiguous means more than one provider intent carries the same TEP intent id (should never happen
+// because the TEP id is the Idempotency-Key); reconciliation must not guess.
+var ErrAmbiguous = errors.New("stripe: more than one PaymentIntent for this intent_id")
+
+// FindByIntentID looks a PaymentIntent up by metadata["intent_id"] (Search API). Search is eventually
+// consistent (about a minute), so only call it for intents older than that. found=false when none exists.
+func (c *Client) FindByIntentID(ctx context.Context, intentID string) (Remote, bool, error) {
+	if intentID == "" || strings.ContainsAny(intentID, `'\`) {
+		return Remote{}, false, errors.New("stripe: invalid intent id")
+	}
+	q := url.Values{}
+	q.Set("query", "metadata['intent_id']:'"+intentID+"'")
+	q.Set("limit", "2")
+	var out struct {
+		Data []remoteJSON `json:"data"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/v1/payment_intents/search?"+q.Encode(), nil, "", &out); err != nil {
+		return Remote{}, false, err
+	}
+	switch len(out.Data) {
+	case 0:
+		return Remote{}, false, nil
+	case 1:
+		if out.Data[0].Livemode {
+			return Remote{}, false, errors.New("stripe: refusing live-mode object")
+		}
+		if out.Data[0].Metadata["intent_id"] != intentID {
+			return Remote{}, false, errors.New("stripe: search returned a different intent")
+		}
+		return out.Data[0].toRemote(), true, nil
+	default:
+		return Remote{}, false, ErrAmbiguous
+	}
+}
+
+// Cancel cancels a PaymentIntent that can no longer be paid (abandoned). Idempotent via idemKey.
+func (c *Client) Cancel(ctx context.Context, id, reason, idemKey string) (Remote, error) {
+	if id == "" || strings.ContainsAny(id, "/?#") {
+		return Remote{}, errors.New("stripe: invalid PaymentIntent id")
+	}
+	f := url.Values{}
+	if reason != "" {
+		f.Set("cancellation_reason", reason)
+	}
+	var out remoteJSON
+	if err := c.do(ctx, http.MethodPost, "/v1/payment_intents/"+url.PathEscape(id)+"/cancel", strings.NewReader(f.Encode()), idemKey, &out); err != nil {
+		return Remote{}, err
+	}
+	if out.Livemode {
+		return Remote{}, errors.New("stripe: refusing live-mode object")
+	}
+	return out.toRemote(), nil
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body io.Reader, idemKey string, dst any) error {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth(c.key, "")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	if idemKey != "" {
+		req.Header.Set("Idempotency-Key", idemKey)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("stripe: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode/100 != 2 {
+		var e struct {
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		_ = json.Unmarshal(raw, &e)
+		return fmt.Errorf("stripe: status %d: %s", resp.StatusCode, e.Error.Message)
+	}
+	if err := json.Unmarshal(raw, dst); err != nil {
+		return fmt.Errorf("stripe: malformed response: %w", err)
+	}
+	return nil
+}
