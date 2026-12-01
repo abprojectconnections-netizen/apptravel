@@ -20,6 +20,7 @@ _Last reviewed: 2026-11-22 (branch `feat/phase-03-sprint-1`)._
 - Listing `imageUrl` still accepts any external https URL (not only finalized `listing_image/` keys); external images are not metadata-stripped and can be swapped by their host. Planned as its own change.
 - Objects uploaded **before** the finalize flow (public prefixes, if any exist in an environment) were not re-processed and may still contain EXIF/GPS. A backfill job needs explicit approval because it rewrites stored media.
 - Image processing runs in the API process (max 2 concurrent decodes, ≤50 MP); a separate worker would isolate it further.
+- Firebase (2026-12-01): only Analytics is wired, web registration only. Android/iOS app registrations, an in-app analytics consent toggle (currently a build flag `ANALYTICS_ENABLED`), and FCM push (needs a server service account + VAPID key; `POST /v1/devices/push-tokens` exists but the app does not send tokens yet) are pending. Not compiled locally (no Flutter SDK in the authoring sandbox); CI `flutter analyze` + `flutter test` must confirm.
 - `package:flutter/material.dart` is deprecated in the newest Flutter stable; CI runs `flutter analyze --no-fatal-infos` until the migration is done as its own change.
 - Mock-mode traveler catalog is static (portal listing edits are not reflected to travelers in mock mode; HTTP mode is correct).
 - Rate limiting is in-process (not Redis-backed); refresh-token reuse hardening is covered by tests but not by a Redis store.

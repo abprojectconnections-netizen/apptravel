@@ -77,3 +77,6 @@ A first startup using the default host ports collided with an existing MinIO sta
 - New packages: `internal/media` (decode/orient/resize/re-encode), `internal/objstore` client (presigned get/put/delete) and `objstore/s3fake` (test double that verifies SigV4).
 - Contract change: `/media/presign` no longer returns `publicUrl`; posts reject raw `incoming/` keys and other users' keys. No Flutter code used presign, so no client change was needed.
 - Verified: `go vet`, `go test -race ./...` (all packages pass), `scripts/openapi_parity.py` (119/119). Not verified: compose `minio-init` policy/lifecycle commands (no Docker daemon).
+## Update 2026-12-01 (branch `feat/firebase-analytics`)
+- Flutter: optional Firebase Analytics behind an `Analytics` interface (`lib/core/analytics.dart`, `lib/core/firebase_env.dart`); config via `--dart-define-from-file=firebase.local.json` (git-ignored, template `firebase.example.json`). Default build and all existing tests run with `NoopAnalytics`.
+- New tests: `test/firebase_env_test.dart`. Verification pending CI (no Flutter SDK locally); offline syntax check passed.

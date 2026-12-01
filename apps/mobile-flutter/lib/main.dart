@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app_scope.dart';
+import 'core/analytics.dart';
+import 'core/firebase_env.dart';
 import 'core/theme.dart';
 import 'data/api_client.dart';
 import 'data/http_api_client.dart';
@@ -12,10 +14,13 @@ import 'ui/portal/portal_shell.dart';
 import 'ui/shell.dart';
 
 /// `flutter run --dart-define=API_MODE=http --dart-define=API_BASE_URL=http://10.0.2.2:8080`
+/// Firebase Analytics (optional): add `--dart-define-from-file=firebase.local.json`.
 const _apiMode = String.fromEnvironment('API_MODE', defaultValue: 'mock');
 const _apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: '');
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final analytics = await initAnalytics(FirebaseEnv.fromEnvironment());
   final ApiClient api;
   if (_apiMode == 'http') {
     final baseUrl = _apiBaseUrl.isNotEmpty
@@ -27,20 +32,21 @@ void main() {
   } else {
     api = MockApiClient();
   }
-  runApp(TepApp(api: api, modeLabel: _apiMode));
+  runApp(TepApp(api: api, modeLabel: _apiMode, analytics: analytics));
 }
 
 class TepApp extends StatefulWidget {
-  const TepApp({super.key, required this.api, this.modeLabel = 'mock'});
+  const TepApp({super.key, required this.api, this.modeLabel = 'mock', this.analytics = const NoopAnalytics()});
   final ApiClient api;
   final String modeLabel;
+  final Analytics analytics;
 
   @override
   State<TepApp> createState() => _TepAppState();
 }
 
 class _TepAppState extends State<TepApp> {
-  late final SessionController _session = SessionController(widget.api);
+  late final SessionController _session = SessionController(widget.api, analytics: widget.analytics);
 
   @override
   void dispose() {
