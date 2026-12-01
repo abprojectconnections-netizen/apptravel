@@ -103,10 +103,9 @@ class AdminMorePage extends StatelessWidget {
 // ---- generic CRUD list page ----
 
 class _CrudPage extends StatefulWidget {
-  const _CrudPage({required this.title, required this.path, required this.addKey, required this.onAdd, required this.itemBuilder, this.searchHint, this.filters = const [], this.emptyText = 'ไม่พบข้อมูล'});
+  const _CrudPage({required this.title, required this.path, required this.addKey, required this.onAdd, required this.itemBuilder, this.searchHint, this.emptyText = 'ไม่พบข้อมูล'});
   final String title, path, addKey, emptyText;
   final String? searchHint;
-  final List<ListFilter> filters;
   final Future<bool> Function(BuildContext context) onAdd;
   final Widget Function(BuildContext context, Json item, Future<void> Function() reload) itemBuilder;
   @override
@@ -126,7 +125,7 @@ class _CrudPageState extends State<_CrudPage> {
           },
           child: const Icon(Icons.add_rounded),
         ),
-        body: PortalList(key: ValueKey(_rev), path: widget.path, searchHint: widget.searchHint, filters: widget.filters, emptyText: widget.emptyText, itemBuilder: widget.itemBuilder),
+        body: PortalList(key: ValueKey(_rev), path: widget.path, searchHint: widget.searchHint, emptyText: widget.emptyText, itemBuilder: widget.itemBuilder),
       );
 }
 
