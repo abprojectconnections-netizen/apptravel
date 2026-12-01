@@ -6,8 +6,8 @@ _Last reviewed: 2026-11-22 (branch `feat/phase-03-sprint-1`)._
 - `docker compose up --build` on a real Docker daemon (the authoring sandbox has no daemon). MySQL 8 was verified separately with the real API binary.
 - Flutter on a device/emulator/browser: CI (analyze + 47 tests + contract test) passes, but no human UI pass after the `main` UI merge.
 - PowerShell scripts (`setup-env.ps1`, `db-backup.ps1`, `db-restore.ps1`) have not been executed.
-- The `minio-init` compose service (creates the `tep-media` bucket with anonymous read) and the S3 wiring of the `api` service were written without a Docker daemon and are untested.
-- Listing image upload is API-only: the Flutter partner form still takes an image URL (no image picker yet). `POST /v1/media/presign` (purpose `listing_image`) returns `uploadUrl` + `publicUrl` for approved partners, staff and admin.
+- The `minio-init` compose service (creates `tep-media`; anonymous read only on `post_image/`, `avatar/`, `listing_image/`; `incoming/` expires after 1 day via `mc ilm rule add`) and the S3 wiring of the `api` service (`S3_INTERNAL_ENDPOINT`) were written without a Docker daemon and are untested. The finalize flow itself is tested against a SigV4-verifying fake S3.
+- Listing image upload is API-only: the Flutter partner form still takes an image URL (no image picker yet). `POST /v1/media/presign` (purpose `listing_image`) returns an `uploadUrl` into `incoming/` for approved partners, staff and admin; `POST /v1/media/finalize` then returns the `publicUrl`.
 - The Flutter admin pages (payments, analytics, coupons, FAQs, destinations, reports, settings) and the moderator portal were written without a Flutter SDK; only CI has compiled them.
 
 ## Deferred by scope (`docs/requirements/mvp-scope.md`)
@@ -17,6 +17,9 @@ _Last reviewed: 2026-11-22 (branch `feat/phase-03-sprint-1`)._
 - Map and weather use deferred integrations or external deep links.
 
 ## Technical debt
+- Listing `imageUrl` still accepts any external https URL (not only finalized `listing_image/` keys); external images are not metadata-stripped and can be swapped by their host. Planned as its own change.
+- Objects uploaded **before** the finalize flow (public prefixes, if any exist in an environment) were not re-processed and may still contain EXIF/GPS. A backfill job needs explicit approval because it rewrites stored media.
+- Image processing runs in the API process (max 2 concurrent decodes, ≤50 MP); a separate worker would isolate it further.
 - `package:flutter/material.dart` is deprecated in the newest Flutter stable; CI runs `flutter analyze --no-fatal-infos` until the migration is done as its own change.
 - Mock-mode traveler catalog is static (portal listing edits are not reflected to travelers in mock mode; HTTP mode is correct).
 - Rate limiting is in-process (not Redis-backed); refresh-token reuse hardening is covered by tests but not by a Redis store.

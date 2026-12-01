@@ -71,3 +71,9 @@ A first startup using the default host ports collided with an existing MinIO sta
 - [x] `.env` generation scripts, backup/restore scripts + runbook (bash round trip verified).
 - [ ] Docker Compose on a real daemon; Flutter on device — pending on the user's machine.
 - [ ] Roadmap P2-P7 (back-office completeness, payment sandbox, security hardening, QA >= 80% coverage, staging) — see `docs/implementation/roadmap.md`.
+
+## Update 2026-12-01 (branch `feat/media-finalize-strip-metadata`)
+- Added `POST /v1/media/finalize` and the `incoming/` upload area: photos are validated and stripped of EXIF/GPS before they become public (privacy fix — previously the original file, including location, was served as-is).
+- New packages: `internal/media` (decode/orient/resize/re-encode), `internal/objstore` client (presigned get/put/delete) and `objstore/s3fake` (test double that verifies SigV4).
+- Contract change: `/media/presign` no longer returns `publicUrl`; posts reject raw `incoming/` keys and other users' keys. No Flutter code used presign, so no client change was needed.
+- Verified: `go vet`, `go test -race ./...` (all packages pass), `scripts/openapi_parity.py` (119/119). Not verified: compose `minio-init` policy/lifecycle commands (no Docker daemon).

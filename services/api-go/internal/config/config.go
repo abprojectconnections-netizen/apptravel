@@ -38,6 +38,9 @@ type Config struct {
 
 	// S3-compatible object storage (MinIO in DEV) for presigned uploads. S3Endpoint is the URL clients can reach.
 	S3Endpoint, S3Bucket, S3Region, S3AccessKey, S3SecretKey string
+	// S3InternalEndpoint is how the API itself reaches the store (Docker: http://minio:9000).
+	// Defaults to S3Endpoint. Used to process uploads server-side (see /v1/media/finalize).
+	S3InternalEndpoint string
 }
 
 func getenv(k, def string) string {
@@ -88,6 +91,7 @@ func Load() Config {
 		S3Region:            getenv("S3_REGION", "us-east-1"),
 		S3AccessKey:         getenv("S3_ACCESS_KEY", ""),
 		S3SecretKey:         getenv("S3_SECRET_KEY", ""),
+		S3InternalEndpoint:  getenv("S3_INTERNAL_ENDPOINT", getenv("S3_ENDPOINT", "")),
 	}
 }
 

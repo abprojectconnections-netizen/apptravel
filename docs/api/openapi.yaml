@@ -1362,8 +1362,53 @@ paths:
                 properties:
                   uploadUrl: { type: string, format: uri, description: PUT the file here with the same Content-Type }
                   objectKey: { type: string }
-                  publicUrl: { type: string, format: uri, description: Where the object is readable after upload (use it as a listing imageUrl) }
                   expiresIn: { type: integer, description: Seconds the URL stays valid }
+      description: >-
+        Returns a URL for uploading the original file to a non-public area (incoming/).
+        After the PUT, call /media/finalize so the server validates the file, strips EXIF/GPS metadata,
+        and publishes it. No publicUrl is returned at this step.
+
+  /media/finalize:
+    post:
+      tags: [Media]
+      summary: Validate an upload, strip EXIF/GPS metadata, and publish it
+      operationId: finalizeUpload
+      description: >-
+        The server downloads the original, checks its real content (JPEG/PNG/WebP, ≤10 MB, ≤50 MP),
+        applies EXIF orientation, resizes (2048 px; avatars 512 px), re-encodes without any metadata,
+        stores the result at the public key, and deletes the original. Use the returned objectKey/publicUrl
+        as a post imageObjectKey or a listing imageUrl.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [objectKey]
+              properties:
+                objectKey: { type: string, description: objectKey returned by /media/presign (incoming/...) }
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  objectKey: { type: string, description: Public key (post_image/…, avatar/…, listing_image/…) }
+                  publicUrl: { type: string, format: uri }
+                  contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+                  width: { type: integer }
+                  height: { type: integer }
+                  bytes: { type: integer }
 
   /devices/push-tokens:
     post:
