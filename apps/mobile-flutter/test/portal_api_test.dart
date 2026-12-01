@@ -140,8 +140,10 @@ void main() {
     await mod.portal('POST', '/moderator/v1/reports/1/remove');
     await expectLater(mod.portal('POST', '/moderator/v1/reports/1/remove'), status(404));
     expect((await mod.portal('GET', '/moderator/v1/dashboard'))['reportedPosts'], 0);
-    final admin = await as_('admin@tep.dev');
-    expect((await admin.portal('GET', '/admin/v1/audit-logs', query: {'action': 'moderator.'}))['total'], 2);
+    // each as_() is a separate in-memory backend, so read the audit log from the same instance as admin
+    await mod.logout();
+    await mod.login('admin@tep.dev', MockApiClient.demoPassword);
+    expect((await mod.portal('GET', '/admin/v1/audit-logs', query: {'action': 'moderator.'}))['total'], 2);
   });
 
   test('admin payments: list, summary, reconciliation and a guarded refund', () async {
