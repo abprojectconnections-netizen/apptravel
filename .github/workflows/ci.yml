@@ -36,11 +36,25 @@ jobs:
         with:
           go-version-file: services/api-go/go.mod
           cache-dependency-path: services/api-go/go.sum
+      - name: gofmt (no unformatted files)
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
       - run: go vet ./...
       - name: OpenAPI covers every route (and vice versa)
         working-directory: .
         run: python3 -m pip install --quiet pyyaml && python3 scripts/openapi_parity.py
-      - run: go test -race -count=1 ./...
+      - run: go test -race -count=1 -coverprofile=coverage.out ./...
+      - name: Coverage gate (per-package floors, ratchet toward 80 %)
+        working-directory: .
+        shell: bash # pipefail: tee must not hide a failing gate
+        run: python3 scripts/coverage_gate.py services/api-go/coverage.out | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: go-coverage
+          path: services/api-go/coverage.out
+          retention-days: 14
       - name: Same test-suite on the MySQL repository (API_MODE=db)
         env:
           TEP_TEST_MYSQL_DSN: tep:ci-db-pass@tcp(127.0.0.1:3306)/tep
@@ -60,6 +74,17 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:8080/health/live && break; sleep 1; done
           curl -sf localhost:8080/health/ready | tee /dev/stderr | grep -q '"mysql":"ok"'
           /tmp/tep-api -healthcheck
+
+  vuln:
+    name: Go vulnerability scan (govulncheck)
+    runs-on: ubuntu-latest
+    steps:
+      # Fails on vulnerabilities that are reachable from our code (stdlib included), per the Go vulnerability database.
+      - uses: golang/govulncheck-action@v1
+        with:
+          go-version-file: services/api-go/go.mod
+          work-dir: services/api-go
+          go-package: ./...
 
   mobile:
     name: Mobile (Flutter) analyze + test

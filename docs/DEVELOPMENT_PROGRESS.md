@@ -88,3 +88,8 @@ A first startup using the default host ports collided with an existing MinIO sta
 ## Update 2026-12-01 — migration 0008 (approved by the user)
 - `payment_intents.provider_ref` + unique index + `(status, created_at)` index. Stripe id saved when the intent is created; reconciliation reads it with `GET /v1/payment_intents/{id}` (strongly consistent) and checks `metadata.intent_id` points back to the same intent; legacy rows use Search.
 - Verified: full Go suite in memory **and on MySQL 8.0.46** (`TEP_TEST_MYSQL_DSN`); migration up/down/up on a database with rows; 5 targeted mutants caught; stripe package coverage 94.6%.
+
+## Update 2026-12-01 (roadmap P4/P5 — CI gates)
+- CI `api` job: `gofmt -l` must be empty; coverage profile + `scripts/coverage_gate.py` (per-package floors = coverage measured today, packages ≥80% must stay ≥80%, new packages need a floor) with the table in the job summary and `coverage.out` uploaded as an artifact.
+- New CI job `vuln`: `golang/govulncheck-action@v1` on `services/api-go` (reachable vulnerabilities, stdlib included).
+- Verified locally: `actionlint` (only the 2 pre-existing SC2034 warnings), gate passes on today's profile and fails on a coverage drop and on a new untested package (pipefail checked). Not verified: govulncheck itself (Go vuln DB unreachable from the authoring sandbox) — the first CI run is the real check and may report findings that need a Go/dependency bump.
