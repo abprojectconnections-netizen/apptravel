@@ -468,11 +468,11 @@ func (t *sqlTx) ListBookings(uid int64, status string) ([]BookingSummary, error)
 	return out, rows.Err()
 }
 
-const intentSelect = `SELECT id, user_id, COALESCE(booking_id,0), method, status, amount, COALESCE(promptpay_qr_url,''), COALESCE(client_secret,''), created_at FROM payment_intents`
+const intentSelect = `SELECT id, user_id, COALESCE(booking_id,0), method, status, amount, COALESCE(promptpay_qr_url,''), COALESCE(client_secret,''), created_at, COALESCE(provider_ref,'') FROM payment_intents`
 
 func scanIntent(row interface{ Scan(...any) error }) (*intentRec, error) {
 	var pi intentRec
-	if err := row.Scan(&pi.ID, &pi.UserID, &pi.BookingID, &pi.Method, &pi.Status, &pi.Amount, &pi.PromptPayQrURL, &pi.ClientSecret, &pi.Created); err != nil {
+	if err := row.Scan(&pi.ID, &pi.UserID, &pi.BookingID, &pi.Method, &pi.Status, &pi.Amount, &pi.PromptPayQrURL, &pi.ClientSecret, &pi.Created, &pi.ProviderRef); err != nil {
 		return nil, notFound(err)
 	}
 	return &pi, nil
@@ -484,8 +484,8 @@ func (t *sqlTx) CreateIntent(pi *intentRec) error {
 	if pi.BookingID == 0 {
 		purpose, bid = "wallet_topup", nil
 	}
-	_, err := t.exec(`INSERT INTO payment_intents (id, user_id, booking_id, purpose, method, status, amount, promptpay_qr_url, client_secret, created_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`, pi.ID, pi.UserID, bid, purpose, pi.Method, pi.Status, pi.Amount, nullStr(pi.PromptPayQrURL), nullStr(pi.ClientSecret), utc(pi.Created))
+	_, err := t.exec(`INSERT INTO payment_intents (id, user_id, booking_id, purpose, method, status, amount, promptpay_qr_url, client_secret, created_at, provider_ref)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)`, pi.ID, pi.UserID, bid, purpose, pi.Method, pi.Status, pi.Amount, nullStr(pi.PromptPayQrURL), nullStr(pi.ClientSecret), utc(pi.Created), nullStr(pi.ProviderRef))
 	if isDup(err) {
 		return ErrDuplicate
 	}

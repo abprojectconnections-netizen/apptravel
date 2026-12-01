@@ -66,7 +66,7 @@ func (s *Server) reconcileOne(ctx context.Context, pi *intentRec, rep *PSPReconc
 	issue := func(kind, detail string) {
 		rep.Issues = append(rep.Issues, PSPIssue{IntentID: pi.ID, Kind: kind, Detail: detail})
 	}
-	remote, found, err := s.stripe.FindByIntentID(ctx, pi.ID)
+	remote, found, err := s.lookup(ctx, pi)
 	switch {
 	case errors.Is(err, stripe.ErrAmbiguous):
 		issue("ambiguous", "more than one Stripe PaymentIntent carries this intent_id")
@@ -113,6 +113,25 @@ func (s *Server) reconcileOne(ctx context.Context, pi *intentRec, rep *PSPReconc
 	default:
 		issue("unknown_status", "Stripe status "+remote.Status)
 	}
+}
+
+// lookup reads the provider object: directly by the stored Stripe id when there is one (migration 0008+),
+// otherwise via Search on metadata.intent_id (older rows). The object must point back to this intent.
+func (s *Server) lookup(ctx context.Context, pi *intentRec) (stripe.Remote, bool, error) {
+	if pi.ProviderRef == "" {
+		return s.stripe.FindByIntentID(ctx, pi.ID)
+	}
+	rm, err := s.stripe.Retrieve(ctx, pi.ProviderRef)
+	if errors.Is(err, stripe.ErrNotFound) {
+		return stripe.Remote{}, false, nil
+	}
+	if err != nil {
+		return stripe.Remote{}, false, err
+	}
+	if rm.Metadata["intent_id"] != pi.ID {
+		return stripe.Remote{}, false, stripe.ErrAmbiguous
+	}
+	return rm, true, nil
 }
 
 // settle applies the provider outcome under a row lock. A webhook may have won the race; that is fine

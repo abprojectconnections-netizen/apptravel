@@ -84,3 +84,7 @@ A first startup using the default host ports collided with an existing MinIO sta
 - Stripe provider reconciliation for missed webhooks: background job every `PSP_RECONCILE_MINUTES` (default 5) and `POST /admin/v1/payments/psp-reconcile` (admin, audited). Applies only evidence from Stripe (paid + matching amount → succeeded; cancelled → failed; unpaid > 24 h → cancel at Stripe, then failed); ambiguous cases are reported and left pending.
 - Stripe client: `FindByIntentID` (Search API, injection-safe id), `Cancel` (idempotent). Live-mode objects are still refused.
 - Verified: `go vet`, `go test -race ./...` all pass; stripe package coverage 93.8%; 10 targeted mutants all caught; OpenAPI parity 119/119. Not verified: against the real Stripe test API (no test account yet — Stripe mock first, per decision).
+
+## Update 2026-12-01 — migration 0008 (approved by the user)
+- `payment_intents.provider_ref` + unique index + `(status, created_at)` index. Stripe id saved when the intent is created; reconciliation reads it with `GET /v1/payment_intents/{id}` (strongly consistent) and checks `metadata.intent_id` points back to the same intent; legacy rows use Search.
+- Verified: full Go suite in memory **and on MySQL 8.0.46** (`TEP_TEST_MYSQL_DSN`); migration up/down/up on a database with rows; 5 targeted mutants caught; stripe package coverage 94.6%.

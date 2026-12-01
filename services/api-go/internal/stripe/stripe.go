@@ -201,7 +201,7 @@ func (c *Client) FindByIntentID(ctx context.Context, intentID string) (Remote, b
 
 // Cancel cancels a PaymentIntent that can no longer be paid (abandoned). Idempotent via idemKey.
 func (c *Client) Cancel(ctx context.Context, id, reason, idemKey string) (Remote, error) {
-	if id == "" || strings.ContainsAny(id, "/?#") {
+	if !validPIID(id) {
 		return Remote{}, errors.New("stripe: invalid PaymentIntent id")
 	}
 	f := url.Values{}
@@ -243,10 +243,53 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader, id
 			} `json:"error"`
 		}
 		_ = json.Unmarshal(raw, &e)
-		return fmt.Errorf("stripe: status %d: %s", resp.StatusCode, e.Error.Message)
+		return &StatusError{Code: resp.StatusCode, Message: e.Error.Message}
 	}
 	if err := json.Unmarshal(raw, dst); err != nil {
 		return fmt.Errorf("stripe: malformed response: %w", err)
 	}
 	return nil
 }
+
+// ErrNotFound is returned by Retrieve when Stripe has no such PaymentIntent.
+var ErrNotFound = errors.New("stripe: PaymentIntent not found")
+
+// Retrieve reads a PaymentIntent by its Stripe id (strongly consistent, unlike Search).
+func (c *Client) Retrieve(ctx context.Context, id string) (Remote, error) {
+	if !validPIID(id) {
+		return Remote{}, errors.New("stripe: invalid PaymentIntent id")
+	}
+	var out remoteJSON
+	if err := c.do(ctx, http.MethodGet, "/v1/payment_intents/"+id, nil, "", &out); err != nil {
+		var se *StatusError
+		if errors.As(err, &se) && se.Code == http.StatusNotFound {
+			return Remote{}, ErrNotFound
+		}
+		return Remote{}, err
+	}
+	if out.Livemode {
+		return Remote{}, errors.New("stripe: refusing live-mode object")
+	}
+	return out.toRemote(), nil
+}
+
+// validPIID accepts Stripe object ids only (letters, digits, underscore), so an id can never alter the URL path.
+func validPIID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, r := range id {
+		if !(r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+			return false
+		}
+	}
+	return true
+}
+
+// StatusError is a non-2xx answer from Stripe.
+type StatusError struct {
+	Code    int
+	Message string
+}
+
+func (e *StatusError) Error() string { return fmt.Sprintf("stripe: status %d: %s", e.Code, e.Message) }

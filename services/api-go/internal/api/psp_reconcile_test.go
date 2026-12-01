@@ -22,9 +22,10 @@ type fakeStripe struct {
 	cancels []string
 	failAll bool
 	// cancelStatus overrides the status a successful cancel reports (defensive check in the reconciler).
-	cancelStatus string
-	// afterSearch runs after a search response is written (simulates the customer acting in between).
-	afterSearch func(o map[string]any)
+	cancelStatus        string
+	searches, retrieves int
+	// afterLookup runs after a search/retrieve response is written (simulates the customer acting in between).
+	afterLookup func(o map[string]any)
 }
 
 func newFakeStripe(t *testing.T) (*fakeStripe, *httptest.Server) {
@@ -56,7 +57,22 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 		f.byTEP[tep] = map[string]any{"id": id, "status": "requires_payment_method", "amount": amt, "currency": r.PostForm.Get("currency"),
 			"livemode": false, "metadata": map[string]string{"intent_id": tep}, "client_secret": id + "_secret"}
 		_ = json.NewEncoder(w).Encode(f.byTEP[tep])
+	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/payment_intents/") && r.URL.Path != "/v1/payment_intents/search":
+		f.retrieves++
+		id := strings.TrimPrefix(r.URL.Path, "/v1/payment_intents/")
+		for _, o := range f.byTEP {
+			if o["id"] == id {
+				_ = json.NewEncoder(w).Encode(o)
+				if f.afterLookup != nil {
+					f.afterLookup(o)
+				}
+				return
+			}
+		}
+		w.WriteHeader(404)
+		_, _ = w.Write([]byte(`{"error":{"message":"No such payment_intent"}}`))
 	case r.Method == "GET" && r.URL.Path == "/v1/payment_intents/search":
+		f.searches++
 		q := r.URL.Query().Get("query") // metadata['intent_id']:'<id>'
 		tep := strings.TrimSuffix(strings.TrimPrefix(q, "metadata['intent_id']:'"), "'")
 		data := []any{}
@@ -65,8 +81,8 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 			data = append(data, o)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
-		if ok && f.afterSearch != nil {
-			f.afterSearch(o)
+		if ok && f.afterLookup != nil {
+			f.afterLookup(o)
 		}
 	case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/cancel"):
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/payment_intents/"), "/cancel")
@@ -221,14 +237,14 @@ func TestPSPReconcileNeverCancelsAPaymentInFlight(t *testing.T) {
 	f.set(id, func(o map[string]any) { o["status"] = "requires_action" })
 	e.now = e.now.Add(25 * time.Hour)
 	// the customer completes 3-D Secure between our search and our cancel: Stripe refuses the cancel
-	f.afterSearch = func(o map[string]any) { o["status"] = "processing" }
+	f.afterLookup = func(o map[string]any) { o["status"] = "processing" }
 	tok = e.login() // the access token from 25h ago has expired
 	r, _ := e.s.ReconcilePSP(context.Background())
 	if r.Abandoned != 0 || issueKinds(r)[id] != "provider_error" || e.intentStatus(tok, id) != "pending" || len(f.cancels) != 0 {
 		t.Fatalf("in-flight payment cancelled: %+v cancels=%v", r, f.cancels)
 	}
 	// it then succeeds; the next run confirms it
-	f.afterSearch = nil
+	f.afterLookup = nil
 	f.set(id, func(o map[string]any) { o["status"] = "succeeded" })
 	if r, _ := e.s.ReconcilePSP(context.Background()); r.Succeeded != 1 || e.intentStatus(tok, id) != "succeeded" {
 		t.Fatalf("follow-up run: %+v", r)
@@ -298,7 +314,7 @@ func TestPSPReconcileLosesRaceToWebhook(t *testing.T) {
 	f.set(id, func(o map[string]any) { o["status"] = "succeeded" })
 	e.now = e.now.Add(11 * time.Minute)
 	amount := f.byTEP[id]["amount"].(int64)
-	f.afterSearch = func(map[string]any) {
+	f.afterLookup = func(map[string]any) {
 		f.mu.Unlock() // stripeEvent does not touch the fake, but release while the API works
 		defer f.mu.Lock()
 		if c, _ := e.stripeEvent("evt_race", "payment_intent.succeeded", amount, id, false, true); c != 200 {
@@ -325,5 +341,41 @@ func TestPSPReconcileRequiresConfirmedCancel(t *testing.T) {
 	r, _ := e.s.ReconcilePSP(context.Background())
 	if r.Abandoned != 0 || e.intentStatus(tok, id) != "pending" {
 		t.Fatalf("unconfirmed cancel applied: %+v", r)
+	}
+}
+
+// New intents carry the Stripe id (0008) and are read directly; rows without it fall back to Search.
+func TestPSPReconcileUsesStoredProviderID(t *testing.T) {
+	e, f := newStripeEnv(t)
+	tok := e.login()
+	_, id := e.newCardIntent(tok)
+	var stored *intentRec
+	_ = e.s.repo.Tx(context.Background(), func(tx Tx) (err error) { stored, err = tx.GetIntent(id, false); return })
+	if stored.ProviderRef != f.byTEP[id]["id"] {
+		t.Fatalf("provider id not stored: %q", stored.ProviderRef)
+	}
+	f.set(id, func(o map[string]any) { o["status"] = "succeeded" })
+	e.now = e.now.Add(11 * time.Minute)
+	if r, _ := e.s.ReconcilePSP(context.Background()); r.Succeeded != 1 || f.retrieves != 1 || f.searches != 0 {
+		t.Fatalf("direct read expected: %+v retrieves=%d searches=%d", r, f.retrieves, f.searches)
+	}
+
+	// legacy row (no provider id) -> search
+	legacy := *stored
+	legacy.ProviderRef, legacy.Status = "", "pending"
+	if _, ok, err := e.s.lookup(context.Background(), &legacy); !ok || err != nil || f.searches != 1 {
+		t.Fatalf("legacy fallback: ok=%v err=%v searches=%d", ok, err, f.searches)
+	}
+	// stored id that points at another intent's object -> ambiguous, never applied
+	other := legacy
+	other.ID, other.ProviderRef = "pi_someone_else", stored.ProviderRef
+	if _, _, err := e.s.lookup(context.Background(), &other); err == nil {
+		t.Fatal("object of another intent accepted")
+	}
+	// stored id unknown to Stripe -> missing
+	gone := legacy
+	gone.ProviderRef = "pi_404"
+	if _, ok, err := e.s.lookup(context.Background(), &gone); ok || err != nil {
+		t.Fatalf("missing object: ok=%v err=%v", ok, err)
 	}
 }

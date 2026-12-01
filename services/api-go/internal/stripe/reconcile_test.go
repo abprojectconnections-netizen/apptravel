@@ -92,3 +92,43 @@ func TestCancel(t *testing.T) {
 		}
 	}
 }
+
+func TestRetrieve(t *testing.T) {
+	calls, code := 0, 200
+	body := `{"id":"pi_7","status":"processing","amount":5,"currency":"thb","livemode":false,"metadata":{"intent_id":"tep_7"}}`
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Method != "GET" || r.URL.Path != "/v1/payment_intents/pi_7" {
+			w.WriteHeader(404)
+			_, _ = w.Write([]byte(`{"error":{"message":"No such payment_intent"}}`))
+			return
+		}
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(body))
+	})
+	rm, err := c.Retrieve(context.Background(), "pi_7")
+	if err != nil || rm.Status != "processing" || rm.Metadata["intent_id"] != "tep_7" {
+		t.Fatal(rm, err)
+	}
+	if _, err := c.Retrieve(context.Background(), "pi_missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("404 must be ErrNotFound", err)
+	}
+	code = 500
+	var se *StatusError
+	if _, err := c.Retrieve(context.Background(), "pi_7"); !errors.As(err, &se) || se.Code != 500 || errors.Is(err, ErrNotFound) {
+		t.Fatal("500 must be a StatusError, not not-found", err)
+	}
+	code, body = 200, `{"id":"pi_7","livemode":true}`
+	if _, err := c.Retrieve(context.Background(), "pi_7"); err == nil {
+		t.Fatal("live object accepted")
+	}
+	before := calls
+	for _, bad := range []string{"", "pi_1/../../v1/customers", "pi_1?expand=x", "pi_1#", strings.Repeat("a", 65)} {
+		if _, err := c.Retrieve(context.Background(), bad); err == nil {
+			t.Errorf("id %q accepted", bad)
+		}
+	}
+	if calls != before {
+		t.Fatal("an unsafe id reached Stripe")
+	}
+}

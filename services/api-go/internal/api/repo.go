@@ -73,6 +73,8 @@ type intentRec struct {
 	UserID    int64
 	BookingID int64 // 0 for wallet top-up
 	Created   time.Time
+	// ProviderRef is the PSP object id (Stripe pi_...); empty for mock/wallet intents and rows created before 0008.
+	ProviderRef string
 }
 
 type idemRec struct {
