@@ -93,3 +93,7 @@ A first startup using the default host ports collided with an existing MinIO sta
 - CI `api` job: `gofmt -l` must be empty; coverage profile + `scripts/coverage_gate.py` (per-package floors = coverage measured today, packages ≥80% must stay ≥80%, new packages need a floor) with the table in the job summary and `coverage.out` uploaded as an artifact.
 - New CI job `vuln`: `golang/govulncheck-action@v1` on `services/api-go` (reachable vulnerabilities, stdlib included).
 - Verified locally: `actionlint` (only the 2 pre-existing SC2034 warnings), gate passes on today's profile and fails on a coverage drop and on a new untested package (pipefail checked). Not verified: govulncheck itself (Go vuln DB unreachable from the authoring sandbox) — the first CI run is the real check and may report findings that need a Go/dependency bump.
+
+## Update 2026-12-02 (branch `feat/firebase-hosting-preview`)
+- Flutter web → Firebase Hosting **preview channels** per PR (`.github/workflows/web-preview.yml`, `apps/mobile-flutter/firebase.json`, `.firebaserc` → `absmart-350e5`). Mock API, analytics off, 7-day expiry, security headers + noindex. No live-channel deploy; production stays disabled until approved.
+- Needs the GitHub secret `FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5` (setup in `apps/mobile-flutter/README.md`); without it the build runs and the deploy is skipped.

@@ -41,6 +41,21 @@ flutter run -d chrome --dart-define-from-file=firebase.local.json
 - Only the internal numeric user id is sent (`setUserId`), never email/phone/name. Events today: `login`, `sign_up`.
 - Before enabling in staging/production: restrict the API key (Google Cloud → Credentials → HTTP referrers / app restrictions), enable App Check, and show the privacy notice / consent required by PDPA.
 
+## Web preview on Firebase Hosting
+Every pull request that touches `apps/mobile-flutter/` is built for the web (mock API, analytics off) and deployed by
+`.github/workflows/web-preview.yml` to a **preview channel** of project `absmart-350e5`: a temporary URL commented on the PR,
+expiring 7 days after the last deploy. The workflow never deploys to the live channel. `firebase.json` adds security headers
+and `X-Robots-Tag: noindex` (remove that header before a public launch).
+
+One-time setup (project owner; the key must never be pasted in chat or committed):
+1. Google Cloud console → IAM & Admin → Service accounts (project `absmart-350e5`) → create `github-action-apptravel`.
+2. Grant **Firebase Hosting Admin** (`roles/firebasehosting.admin`) and **API Keys Viewer** (`roles/serviceusage.apiKeysViewer`).
+   Firebase Authentication Admin / Cloud Run Viewer are only needed if the app later uses Firebase Auth or Hosting rewrites to Cloud Run.
+3. Create a JSON key, add it in GitHub → Settings → Secrets and variables → Actions as `FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5`, then delete the downloaded file.
+   (Alternative: `firebase init hosting:github` creates the account and secret, with broader roles.)
+
+Until the secret exists the workflow still builds the web app and skips the deploy with a notice. Fork PRs never get the secret.
+
 ## Test
 ```bash
 flutter analyze
