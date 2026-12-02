@@ -97,3 +97,7 @@ A first startup using the default host ports collided with an existing MinIO sta
 ## Update 2026-12-02 (branch `test/coverage-httpx-auth`)
 - New tests: `internal/httpx/httpx_test.go` (JSON/problem writers, request-id propagation and replacement of over-long ids, panic recovery without leaking the panic value, access log, CORS only in dev incl. preflight, 1 MiB body limit) and `internal/auth/auth_more_test.go` (malformed/alg-none/re-signed/expired JWTs, malformed password hashes, salt uniqueness, opaque token entropy).
 - Coverage: auth 74.5% → 93.6%, httpx 53.6% → 99.1%; gate floors raised to 93/99. 9 targeted mutants caught. No production code changed.
+
+## Update 2026-12-02 (branch `ci/mysql-coverage`)
+- The MySQL test run now writes `coverage-mysql.out` with `-coverpkg=./internal/...`; the gate merges it with the in-memory profile (a block is covered if either run covered it) and runs after the MySQL step. Floors raised: api 65 → 84, db 17 → 65. The gate fails if only the in-memory profile is supplied.
+- Verified locally against MySQL 8.0.46; actionlint unchanged (2 pre-existing SC2034).
