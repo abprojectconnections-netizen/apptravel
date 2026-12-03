@@ -93,3 +93,7 @@ A first startup using the default host ports collided with an existing MinIO sta
 - CI `api` job: `gofmt -l` must be empty; coverage profile + `scripts/coverage_gate.py` (per-package floors = coverage measured today, packages ≥80% must stay ≥80%, new packages need a floor) with the table in the job summary and `coverage.out` uploaded as an artifact.
 - New CI job `vuln`: `golang/govulncheck-action@v1` on `services/api-go` (reachable vulnerabilities, stdlib included).
 - Verified locally: `actionlint` (only the 2 pre-existing SC2034 warnings), gate passes on today's profile and fails on a coverage drop and on a new untested package (pipefail checked). Not verified: govulncheck itself (Go vuln DB unreachable from the authoring sandbox) — the first CI run is the real check and may report findings that need a Go/dependency bump.
+
+## Update 2026-12-02 (branch `test/coverage-httpx-auth`)
+- New tests: `internal/httpx/httpx_test.go` (JSON/problem writers, request-id propagation and replacement of over-long ids, panic recovery without leaking the panic value, access log, CORS only in dev incl. preflight, 1 MiB body limit) and `internal/auth/auth_more_test.go` (malformed/alg-none/re-signed/expired JWTs, malformed password hashes, salt uniqueness, opaque token entropy).
+- Coverage: auth 74.5% → 93.6%, httpx 53.6% → 99.1%; gate floors raised to 93/99. 9 targeted mutants caught. No production code changed.

@@ -4,7 +4,8 @@
 Usage: python3 scripts/coverage_gate.py services/api-go/coverage.out
 
 * Every package listed in FLOORS must stay at or above its floor. Floors are the
-  measured coverage when the gate was introduced (2026-12-01), rounded down; raise
+  measured coverage when the gate was introduced (2026-12-01; auth/httpx raised
+  2026-12-02 after new tests), rounded down; raise
   them as tests are added, never lower them to make CI pass.
 * Packages already at or above TARGET must stay there.
 * A package that has statements but is neither in FLOORS nor EXCLUDED fails the
@@ -18,10 +19,10 @@ MODULE = "github.com/Bas-travel/tep/services/api-go/"
 TARGET = 80.0
 FLOORS = {
     "internal/api": 65.0,
-    "internal/auth": 74.0,
+    "internal/auth": 93.0,
     "internal/config": 80.0,
     "internal/db": 17.0,  # mostly MySQL code paths; exercised by the MySQL CI run, not this profile
-    "internal/httpx": 53.0,
+    "internal/httpx": 99.0,
     "internal/media": 80.0,
     "internal/objstore": 80.0,
     "internal/stripe": 80.0,
