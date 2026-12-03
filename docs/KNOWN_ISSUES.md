@@ -26,7 +26,7 @@ _Last reviewed: 2026-11-22 (branch `feat/phase-03-sprint-1`)._
 - Mock-mode traveler catalog is static (portal listing edits are not reflected to travelers in mock mode; HTTP mode is correct).
 - Rate limiting is in-process (not Redis-backed); refresh-token reuse hardening is covered by tests but not by a Redis store.
 - Secure token storage on devices is not implemented (tokens live in memory only).
-- Go test coverage (in-memory run, 2026-12-01): api 65.8%, auth 74.5%, config 87.8%, db 17.1% (MySQL paths run in the MySQL CI step), httpx 53.6%, media 88.0%, objstore 87.1%, stripe 94.6% — 4/8 packages at the 80% target. CI now enforces per-package floors (`scripts/coverage_gate.py`, ratchet; raise floors as tests land). `staticcheck` is not in CI yet (could not be run in the authoring sandbox to triage existing findings).
+- Go test coverage (2026-12-02, in-memory + MySQL runs merged by `scripts/coverage_gate.py`): api 84.5% (in-memory alone 65.8%), auth 93.6%, config 87.8%, db 65.7%, httpx 99.1%, media 88.4%, objstore 89.4%, stripe 94.6% — 7/8 packages at the 80% target; remaining gap: `internal/db` (migration runner/seed error paths). CI enforces per-package floors and needs both runs. `staticcheck` is not in CI yet.
 
 ## Environments
 - No BETA or PRODUCTION deployment exists or is claimed.

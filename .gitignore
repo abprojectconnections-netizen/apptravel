@@ -21,3 +21,6 @@ coverage/
 
 /backups/
 !.env.*.example
+
+# Go coverage profiles (CI artifacts)
+services/api-go/coverage*.out
