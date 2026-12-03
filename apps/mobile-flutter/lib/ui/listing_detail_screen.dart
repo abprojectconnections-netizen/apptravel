@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../core/format.dart';
+import '../core/map_links.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
 import 'booking_flow_screen.dart';
@@ -42,6 +43,13 @@ class ListingDetailScreen extends StatelessWidget {
                     const Icon(Icons.place_outlined, size: 16, color: TepColors.muted),
                     const SizedBox(width: 4),
                     Expanded(child: Text(l.location, style: const TextStyle(color: TepColors.muted))),
+                    if (l.mapQuery.trim().isNotEmpty)
+                      TextButton.icon(
+                        key: const Key('open-map'),
+                        onPressed: () => openExternal(context, mapsSearchUri(l.mapQuery)),
+                        icon: const Icon(Icons.map_outlined, size: 18),
+                        label: const Text('เปิดแผนที่'),
+                      ),
                   ]),
                   const SizedBox(height: 8),
                   RatingChip(l.rating, l.reviewCount),
