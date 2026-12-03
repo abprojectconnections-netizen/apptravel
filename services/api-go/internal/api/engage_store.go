@@ -41,12 +41,14 @@ type Notification struct {
 }
 
 type ItineraryItem struct {
-	Time  string `json:"time"`
-	Text  string `json:"text"`
-	Place string `json:"place"`
+	Time    string `json:"time"`
+	EndTime string `json:"endTime,omitempty"`
+	Text    string `json:"text"`
+	Place   string `json:"place"`
 }
 
 type ItineraryDay struct {
+	Day   int             `json:"day,omitempty"` // 1-based day number; days without activities may be absent
 	Title string          `json:"title"`
 	Items []ItineraryItem `json:"items"`
 }
@@ -62,6 +64,8 @@ type ItineraryResult struct {
 }
 
 type SavedTripInput struct {
+	Name        string           `json:"name,omitempty"`      // optional user title, max 120 runes
+	StartDate   string           `json:"startDate,omitempty"` // optional YYYY-MM-DD
 	Destination string           `json:"destination"`
 	Days        int              `json:"days"`
 	Travelers   int              `json:"travelers"`
@@ -73,6 +77,15 @@ type SavedTripInput struct {
 type SavedTrip struct {
 	ID int64 `json:"id"`
 	SavedTripInput
+}
+
+// TripItemInput adds one activity to a day of a saved trip (POST /v1/trips/saved/{tripId}/items).
+type TripItemInput struct {
+	Day     int    `json:"day"`               // 1..trip.days
+	Time    string `json:"time,omitempty"`    // optional HH:MM
+	EndTime string `json:"endTime,omitempty"` // optional HH:MM, not before Time
+	Text    string `json:"text"`              // 1..200 runes
+	Place   string `json:"place,omitempty"`   // optional, max 190 runes; used for map links
 }
 
 type Review struct {
@@ -178,6 +191,7 @@ func buildItinerary(dest string, days int, budget float64, travelers int) *Itine
 	res := &ItineraryResult{}
 	for d := 1; d <= days; d++ {
 		res.Days = append(res.Days, ItineraryDay{
+			Day:   d,
 			Title: fmt.Sprintf("วันที่ %d · %s", d, dest),
 			Items: []ItineraryItem{
 				{Time: "09:00", Text: "อาหารเช้าและเดินเล่นย่านท้องถิ่น", Place: dest},

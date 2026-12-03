@@ -3,8 +3,10 @@ package api
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Bas-travel/tep/services/api-go/internal/httpx"
 )
@@ -20,6 +22,8 @@ func (s *Server) engageRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /v1/trips/saved", s.authed(s.listTrips))
 	m.HandleFunc("POST /v1/trips/saved", s.authed(s.createTrip))
 	m.HandleFunc("GET /v1/trips/saved/{tripId}", s.authed(s.getTrip))
+	m.HandleFunc("DELETE /v1/trips/saved/{tripId}", s.authed(s.deleteTrip))
+	m.HandleFunc("POST /v1/trips/saved/{tripId}/items", s.authed(s.addTripItem))
 	m.HandleFunc("GET /v1/reviews", s.authed(s.listReviews))
 	m.HandleFunc("POST /v1/reviews", s.authed(s.createReview))
 	m.HandleFunc("GET /v1/support/tickets", s.authed(s.listTickets))
@@ -215,14 +219,28 @@ func (s *Server) createTrip(w http.ResponseWriter, r *http.Request, uid int64) {
 	if strings.TrimSpace(in.Destination) == "" || len([]rune(in.Destination)) > 120 {
 		errs = append(errs, fe("destination", "required, max 120 characters"))
 	}
-	if in.Days < 1 || in.Days > 14 {
-		errs = append(errs, fe("days", "must be 1..14"))
-	}
 	if in.Source == "" {
 		in.Source = "manual"
 	}
 	if in.Source != "ai" && in.Source != "community" && in.Source != "manual" {
 		errs = append(errs, fe("source", "must be ai, community or manual"))
+	}
+	// Generated plans stay at 1..14 days; a trip the user lays out by hand may run up to 60 (as in sabai_app).
+	maxDays := 14
+	if in.Source == "manual" {
+		maxDays = maxManualTripDays
+	}
+	if in.Days < 1 || in.Days > maxDays {
+		errs = append(errs, fe("days", fmt.Sprintf("must be 1..%d", maxDays)))
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	if len([]rune(in.Name)) > 120 {
+		errs = append(errs, fe("name", "max 120 characters"))
+	}
+	if in.StartDate != "" {
+		if _, err := time.Parse("2006-01-02", in.StartDate); err != nil {
+			errs = append(errs, fe("startDate", "must be a date YYYY-MM-DD"))
+		}
 	}
 	if in.Budget < 0 {
 		errs = append(errs, fe("budget", "must not be negative"))
@@ -254,6 +272,81 @@ func (s *Server) getTrip(w http.ResponseWriter, r *http.Request, uid int64) {
 		return
 	}
 	httpx.WriteJSON(w, 200, t)
+}
+
+// maxManualTripDays caps a hand-planned trip (sabai_app allowed 60 days).
+const maxManualTripDays = 60
+
+func validClock(v string) bool {
+	if v == "" {
+		return true
+	}
+	t, err := time.Parse("15:04", v)
+	return err == nil && t.Format("15:04") == v
+}
+
+func (s *Server) deleteTrip(w http.ResponseWriter, r *http.Request, uid int64) {
+	id, ok := pathID(r, "tripId")
+	if !ok {
+		httpx.NotFound(w, r)
+		return
+	}
+	if s.fail(w, r, s.repo.Tx(r.Context(), func(tx Tx) error { return tx.DeleteTrip(uid, id) })) {
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (s *Server) addTripItem(w http.ResponseWriter, r *http.Request, uid int64) {
+	id, ok := pathID(r, "tripId")
+	if !ok {
+		httpx.NotFound(w, r)
+		return
+	}
+	var in TripItemInput
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.Invalid(w, r, fe("body", err.Error()))
+		return
+	}
+	in.Text, in.Place = strings.TrimSpace(in.Text), strings.TrimSpace(in.Place)
+	var errs []httpx.FieldError
+	if n := len([]rune(in.Text)); n == 0 || n > 200 {
+		errs = append(errs, fe("text", "required, max 200 characters"))
+	}
+	if len([]rune(in.Place)) > 190 {
+		errs = append(errs, fe("place", "max 190 characters"))
+	}
+	if !validClock(in.Time) {
+		errs = append(errs, fe("time", "must be HH:MM"))
+	}
+	if !validClock(in.EndTime) {
+		errs = append(errs, fe("endTime", "must be HH:MM"))
+	} else if in.EndTime != "" && (in.Time == "" || in.EndTime < in.Time) {
+		errs = append(errs, fe("endTime", "needs a start time and must not be before it"))
+	}
+	if in.Day < 1 {
+		errs = append(errs, fe("day", "must be at least 1"))
+	}
+	if len(errs) > 0 {
+		httpx.Invalid(w, r, errs...)
+		return
+	}
+	var t *SavedTrip
+	err := s.repo.Tx(r.Context(), func(tx Tx) error {
+		cur, e := tx.Trip(uid, id)
+		if e != nil {
+			return e
+		}
+		if in.Day > cur.Days {
+			return invalid(fe("day", fmt.Sprintf("must be 1..%d", cur.Days)))
+		}
+		t, e = tx.AddTripItem(uid, id, in)
+		return e
+	})
+	if s.fail(w, r, err) {
+		return
+	}
+	httpx.WriteJSON(w, 201, t)
 }
 
 // ---- reviews ----

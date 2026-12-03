@@ -579,6 +579,12 @@ func (m *memRepo) MarkAllNotificationsRead(uid int64) error {
 }
 
 func (m *memRepo) AddTrip(uid int64, in SavedTripInput, _ time.Time) (SavedTrip, error) {
+	if in.Itinerary != nil {
+		in.Itinerary = copyItinerary(in.Itinerary)
+		for i := range in.Itinerary.Days {
+			in.Itinerary.Days[i].Day = i + 1 // same rule as the SQL repo
+		}
+	}
 	t := SavedTrip{ID: m.nextTrip, SavedTripInput: in}
 	m.nextTrip++
 	m.trips[uid] = append(m.trips[uid], t)
@@ -597,6 +603,60 @@ func (m *memRepo) Trip(uid, id int64) (*SavedTrip, error) {
 		}
 	}
 	return nil, ErrNotFound
+}
+
+func (m *memRepo) DeleteTrip(uid, id int64) error {
+	ts := m.trips[uid]
+	for i, t := range ts {
+		if t.ID == id {
+			m.trips[uid] = append(ts[:i:i], ts[i+1:]...)
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+// AddTripItem copies the itinerary before changing it, so values returned earlier are never mutated.
+func (m *memRepo) AddTripItem(uid, id int64, in TripItemInput) (*SavedTrip, error) {
+	for i := range m.trips[uid] {
+		t := &m.trips[uid][i]
+		if t.ID != id {
+			continue
+		}
+		it := &ItineraryResult{Days: []ItineraryDay{}, BudgetBreakdown: []BudgetLine{}}
+		if t.Itinerary != nil {
+			it = copyItinerary(t.Itinerary)
+		}
+		item := ItineraryItem{Time: in.Time, EndTime: in.EndTime, Text: in.Text, Place: in.Place}
+		pos := len(it.Days)
+		for j, d := range it.Days {
+			if d.Day == in.Day {
+				it.Days[j].Items = append(it.Days[j].Items, item)
+				pos = -1
+				break
+			}
+			if d.Day > in.Day {
+				pos = j
+				break
+			}
+		}
+		if pos >= 0 {
+			day := ItineraryDay{Day: in.Day, Title: fmt.Sprintf("วันที่ %d", in.Day), Items: []ItineraryItem{item}}
+			it.Days = append(it.Days[:pos], append([]ItineraryDay{day}, it.Days[pos:]...)...)
+		}
+		t.Itinerary = it
+		cp := *t
+		return &cp, nil
+	}
+	return nil, ErrNotFound
+}
+
+func copyItinerary(src *ItineraryResult) *ItineraryResult {
+	out := &ItineraryResult{Days: make([]ItineraryDay, len(src.Days)), BudgetBreakdown: append([]BudgetLine{}, src.BudgetBreakdown...)}
+	for i, d := range src.Days {
+		out.Days[i] = ItineraryDay{Day: d.Day, Title: d.Title, Items: append([]ItineraryItem{}, d.Items...)}
+	}
+	return out
 }
 
 func (m *memRepo) AddReview(uid, listingID int64, rating int, comment string, now time.Time) (reviewRec, error) {

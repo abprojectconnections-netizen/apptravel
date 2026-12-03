@@ -86,20 +86,30 @@ class AppNotification {
 }
 
 class ItineraryItem {
-  const ItineraryItem({required this.time, required this.text, required this.place});
+  const ItineraryItem({required this.time, required this.text, required this.place, this.endTime = ''});
   final String time, text, place;
-  factory ItineraryItem.fromJson(Map<String, Object?> j) =>
-      ItineraryItem(time: j['time'] as String? ?? '', text: j['text'] as String? ?? '', place: j['place'] as String? ?? '');
-  Map<String, Object?> toJson() => {'time': time, 'text': text, 'place': place};
+
+  /// Optional end time (`HH:MM`); empty when unset.
+  final String endTime;
+  factory ItineraryItem.fromJson(Map<String, Object?> j) => ItineraryItem(
+        time: j['time'] as String? ?? '',
+        endTime: j['endTime'] as String? ?? '',
+        text: j['text'] as String? ?? '',
+        place: j['place'] as String? ?? '',
+      );
+  Map<String, Object?> toJson() => {'time': time, if (endTime.isNotEmpty) 'endTime': endTime, 'text': text, 'place': place};
 }
 
 class ItineraryDay {
-  const ItineraryDay({required this.title, required this.items});
+  const ItineraryDay({required this.title, required this.items, this.day = 0});
+
+  /// 1-based day number from the API (0 when an older payload did not send one).
+  final int day;
   final String title;
   final List<ItineraryItem> items;
   factory ItineraryDay.fromJson(Map<String, Object?> j) =>
-      ItineraryDay(title: j['title'] as String? ?? '', items: _list(j['items']).map(ItineraryItem.fromJson).toList());
-  Map<String, Object?> toJson() => {'title': title, 'items': items.map((e) => e.toJson()).toList()};
+      ItineraryDay(day: _i(j['day']), title: j['title'] as String? ?? '', items: _list(j['items']).map(ItineraryItem.fromJson).toList());
+  Map<String, Object?> toJson() => {if (day > 0) 'day': day, 'title': title, 'items': items.map((e) => e.toJson()).toList()};
 }
 
 class BudgetLine {
@@ -144,13 +154,47 @@ class ItineraryJob {
 }
 
 class SavedTrip {
-  const SavedTrip({required this.id, required this.destination, required this.days, required this.travelers, required this.budget, required this.source, this.itinerary});
+  const SavedTrip({
+    required this.id,
+    required this.destination,
+    required this.days,
+    required this.travelers,
+    required this.budget,
+    required this.source,
+    this.itinerary,
+    this.name = '',
+    this.startDate = '',
+  });
   final int id, days, travelers;
   final String destination, source;
+
+  /// Optional user title and start date (`YYYY-MM-DD`); empty when unset.
+  final String name, startDate;
   final double budget;
   final ItineraryResult? itinerary;
+
+  String get displayName => name.trim().isNotEmpty ? name.trim() : destination;
+  DateTime? get start => startDate.isEmpty ? null : DateTime.tryParse(startDate);
+
+  /// Calendar date of 1-based [day], when the trip has a start date.
+  DateTime? dateOfDay(int day) => start?.add(Duration(days: day - 1));
+
+  SavedTrip copyWith({ItineraryResult? itinerary}) => SavedTrip(
+        id: id,
+        destination: destination,
+        days: days,
+        travelers: travelers,
+        budget: budget,
+        source: source,
+        itinerary: itinerary ?? this.itinerary,
+        name: name,
+        startDate: startDate,
+      );
+
   factory SavedTrip.fromJson(Map<String, Object?> j) => SavedTrip(
         id: _i(j['id']),
+        name: j['name'] as String? ?? '',
+        startDate: j['startDate'] as String? ?? '',
         destination: j['destination'] as String? ?? '',
         days: _i(j['days']),
         travelers: _i(j['travelers']),

@@ -7,6 +7,7 @@ import '../data/models.dart';
 import 'account_screens.dart';
 import 'city_guide_screen.dart';
 import 'community_screen.dart';
+import 'flights_screen.dart';
 import 'partner_apply_screen.dart';
 import 'reviews_screen.dart';
 import 'support_screen.dart';
@@ -45,6 +46,7 @@ class MenuScreen extends StatelessWidget {
 
   static final _more = <_Entry>[
     _Entry('ai', Icons.auto_awesome_rounded, 'AI ผู้ช่วยวางแผน', page: () => const AiPlannerScreen()),
+    _Entry('flights', Icons.flight_rounded, 'เที่ยวบิน (Flights)', page: () => const FlightsScreen()),
     _Entry('community', Icons.forum_rounded, 'ชุมชนนักเดินทาง', page: () => const CommunityScreen()),
     _Entry('guide', Icons.explore_rounded, 'ไกด์เมือง', page: () => const CityGuideListScreen()),
     _Entry('reviews', Icons.star_rounded, 'รีวิวของฉัน', page: () => const ReviewsScreen()),

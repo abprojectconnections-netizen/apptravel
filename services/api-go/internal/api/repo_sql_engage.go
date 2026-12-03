@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -140,22 +141,24 @@ func (t *sqlTx) AddTrip(uid int64, in SavedTripInput, now time.Time) (SavedTrip,
 	if src == "" {
 		src = "manual"
 	}
-	res, err := t.exec(`INSERT INTO saved_trips (user_id, destination_name, days, travelers, budget_total, budget_breakdown, source, created_at) VALUES (?,?,?,?,?,?,?,?)`,
-		uid, in.Destination, in.Days, in.Travelers, in.Budget, breakdown, src, utc(now))
+	res, err := t.exec(`INSERT INTO saved_trips (user_id, name, destination_name, days, start_date, travelers, budget_total, budget_breakdown, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		uid, nullStr(in.Name), in.Destination, in.Days, nullStr(in.StartDate), in.Travelers, in.Budget, breakdown, src, utc(now))
 	if err != nil {
 		return SavedTrip{}, err
 	}
 	id, _ := res.LastInsertId()
 	if in.Itinerary != nil {
-		for i, d := range in.Itinerary.Days {
-			dr, err := t.exec(`INSERT INTO trip_days (trip_id, day_no, title) VALUES (?,?,?)`, id, i+1, d.Title)
+		for i := range in.Itinerary.Days {
+			d := &in.Itinerary.Days[i]
+			d.Day = i + 1 // stored days are always 1..n in order; a client-sent number is not trusted
+			dr, err := t.exec(`INSERT INTO trip_days (trip_id, day_no, title) VALUES (?,?,?)`, id, d.Day, d.Title)
 			if err != nil {
 				return SavedTrip{}, err
 			}
 			did, _ := dr.LastInsertId()
 			for j, it := range d.Items {
-				if _, err := t.exec(`INSERT INTO trip_day_items (trip_day_id, sort_no, time_label, text, place) VALUES (?,?,?,?,?)`,
-					did, j, nullStr(it.Time), it.Text, nullStr(it.Place)); err != nil {
+				if _, err := t.exec(`INSERT INTO trip_day_items (trip_day_id, sort_no, time_label, end_time_label, text, place) VALUES (?,?,?,?,?,?)`,
+					did, j, nullStr(it.Time), nullStr(it.EndTime), it.Text, nullStr(it.Place)); err != nil {
 					return SavedTrip{}, err
 				}
 			}
@@ -165,22 +168,21 @@ func (t *sqlTx) AddTrip(uid int64, in SavedTripInput, now time.Time) (SavedTrip,
 }
 
 func (t *sqlTx) loadTrips(where string, args ...any) ([]SavedTrip, error) {
-	rows, err := t.query(`SELECT id, destination_name, days, travelers, COALESCE(budget_total,0), budget_breakdown, source FROM saved_trips WHERE `+where+` ORDER BY id`, args...)
+	rows, err := t.query(`SELECT id, COALESCE(name,''), destination_name, days, COALESCE(DATE_FORMAT(start_date,'%Y-%m-%d'),''), travelers,
+		COALESCE(budget_total,0), budget_breakdown, source FROM saved_trips WHERE `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
 	var out []SavedTrip
-	hasIt := map[int64]bool{}
 	crumbs := map[int64][]byte{}
 	for rows.Next() {
 		var st SavedTrip
 		var bd []byte
-		if err := rows.Scan(&st.ID, &st.Destination, &st.Days, &st.Travelers, &st.Budget, &bd, &st.Source); err != nil {
+		if err := rows.Scan(&st.ID, &st.Name, &st.Destination, &st.Days, &st.StartDate, &st.Travelers, &st.Budget, &bd, &st.Source); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		if bd != nil {
-			hasIt[st.ID] = true
 			crumbs[st.ID] = bd
 		}
 		out = append(out, st)
@@ -191,42 +193,46 @@ func (t *sqlTx) loadTrips(where string, args ...any) ([]SavedTrip, error) {
 	}
 	for i := range out {
 		id := out[i].ID
-		if !hasIt[id] {
-			continue
-		}
 		it := &ItineraryResult{Days: []ItineraryDay{}, BudgetBreakdown: []BudgetLine{}}
-		_ = json.Unmarshal(crumbs[id], &it.BudgetBreakdown)
-		if it.BudgetBreakdown == nil {
-			it.BudgetBreakdown = []BudgetLine{}
+		bd, hasBreakdown := crumbs[id]
+		if hasBreakdown {
+			_ = json.Unmarshal(bd, &it.BudgetBreakdown)
+			if it.BudgetBreakdown == nil {
+				it.BudgetBreakdown = []BudgetLine{}
+			}
 		}
-		drows, err := t.query(`SELECT d.id, d.title, i.time_label, i.text, i.place FROM trip_days d LEFT JOIN trip_day_items i ON i.trip_day_id=d.id
-			WHERE d.trip_id=? ORDER BY d.day_no, i.sort_no`, id)
+		drows, err := t.query(`SELECT d.id, d.day_no, d.title, i.time_label, i.end_time_label, i.text, i.place FROM trip_days d
+			LEFT JOIN trip_day_items i ON i.trip_day_id=d.id WHERE d.trip_id=? ORDER BY d.day_no, i.sort_no, i.id`, id)
 		if err != nil {
 			return nil, err
 		}
 		var lastDay int64 = -1
 		for drows.Next() {
 			var did int64
+			var dayNo int
 			var title string
-			var tl, tx, pl sql.NullString
-			if err := drows.Scan(&did, &title, &tl, &tx, &pl); err != nil {
+			var tl, el, tx, pl sql.NullString
+			if err := drows.Scan(&did, &dayNo, &title, &tl, &el, &tx, &pl); err != nil {
 				drows.Close()
 				return nil, err
 			}
 			if did != lastDay {
-				it.Days = append(it.Days, ItineraryDay{Title: title, Items: []ItineraryItem{}})
+				it.Days = append(it.Days, ItineraryDay{Day: dayNo, Title: title, Items: []ItineraryItem{}})
 				lastDay = did
 			}
 			if tx.Valid {
 				d := &it.Days[len(it.Days)-1]
-				d.Items = append(d.Items, ItineraryItem{Time: tl.String, Text: tx.String, Place: pl.String})
+				d.Items = append(d.Items, ItineraryItem{Time: tl.String, EndTime: el.String, Text: tx.String, Place: pl.String})
 			}
 		}
 		drows.Close()
 		if err := drows.Err(); err != nil {
 			return nil, err
 		}
-		out[i].Itinerary = it
+		// A trip without a budget breakdown and without any day keeps "itinerary" absent, as before.
+		if hasBreakdown || len(it.Days) > 0 {
+			out[i].Itinerary = it
+		}
 	}
 	return out, nil
 }
@@ -248,6 +254,49 @@ func (t *sqlTx) Trip(uid, id int64) (*SavedTrip, error) {
 		return nil, ErrNotFound
 	}
 	return &out[0], nil
+}
+
+// DeleteTrip removes the trip; its days and items go with it (ON DELETE CASCADE).
+func (t *sqlTx) DeleteTrip(uid, id int64) error {
+	res, err := t.exec(`DELETE FROM saved_trips WHERE id=? AND user_id=?`, id, uid)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// AddTripItem appends an activity to day in.Day, creating the day row on first use.
+func (t *sqlTx) AddTripItem(uid, id int64, in TripItemInput) (*SavedTrip, error) {
+	var owner int64
+	if err := t.row(`SELECT user_id FROM saved_trips WHERE id=? FOR UPDATE`, id).Scan(&owner); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	if owner != uid {
+		return nil, ErrNotFound
+	}
+	var did int64
+	err := t.row(`SELECT id FROM trip_days WHERE trip_id=? AND day_no=?`, id, in.Day).Scan(&did)
+	if errors.Is(err, sql.ErrNoRows) {
+		res, e := t.exec(`INSERT INTO trip_days (trip_id, day_no, title) VALUES (?,?,?)`, id, in.Day, fmt.Sprintf("วันที่ %d", in.Day))
+		if e != nil {
+			return nil, e
+		}
+		did, _ = res.LastInsertId()
+	} else if err != nil {
+		return nil, err
+	}
+	if _, err := t.exec(`INSERT INTO trip_day_items (trip_day_id, sort_no, time_label, end_time_label, text, place)
+		SELECT ?, COALESCE(MAX(sort_no),-1)+1, ?, ?, ?, ? FROM trip_day_items WHERE trip_day_id=?`,
+		did, nullStr(in.Time), nullStr(in.EndTime), in.Text, nullStr(in.Place), did); err != nil {
+		return nil, err
+	}
+	return t.Trip(uid, id)
 }
 
 // ---- reviews, tickets, jobs ----

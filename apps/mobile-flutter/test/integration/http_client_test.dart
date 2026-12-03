@@ -49,6 +49,20 @@ void main() {
       await expectLater(api.login('demo@tep.dev', 'nope'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'AUTH_UNAUTHENTICATED')));
     });
 
+    test('trips: hand-planned trip with activities round-trips, then deletes', () async {
+      await api.login('demo@tep.dev', 'Passw0rd!');
+      final t = await api.saveTrip(source: 'manual', name: 'ทริปทดสอบ', destination: 'เชียงใหม่', startDate: '2027-01-10', days: 20, travelers: 2, budget: 0);
+      expect(t.name, 'ทริปทดสอบ');
+      final u = await api.addTripItem(t.id, day: 2, text: 'ดอยสุเทพ', place: 'วัดพระธาตุดอยสุเทพ', time: '08:00', endTime: '10:30');
+      expect(u.itinerary!.days.single.day, 2);
+      final read = await api.savedTrip(t.id);
+      expect(read.startDate, '2027-01-10');
+      expect(read.itinerary!.days.single.items.single.endTime, '10:30');
+      await expectLater(api.addTripItem(t.id, day: 21, text: 'x'), throwsA(isA<ApiException>().having((e) => e.status, 'status', 422)));
+      await api.deleteTrip(t.id);
+      await expectLater(api.savedTrip(t.id), throwsA(isA<ApiException>().having((e) => e.status, 'status', 404)));
+    });
+
     test('booking round-trips startDate / endDate / guests and rejects a past date', () async {
       await api.login('demo@tep.dev', 'Passw0rd!');
       final start = DateTime.now().add(const Duration(days: 5));
