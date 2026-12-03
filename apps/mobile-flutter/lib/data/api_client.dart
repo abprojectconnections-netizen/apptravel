@@ -52,7 +52,13 @@ abstract class ApiClient {
   Future<void> markAllNotificationsRead();
 
   Future<List<SavedTrip>> savedTrips();
-  Future<SavedTrip> saveTrip({required String destination, required int days, required int travelers, required double budget, ItineraryResult? itinerary, String source = 'ai'});
+  /// [source] `manual` allows 1..60 days (ai/community 1..14). [startDate] is `YYYY-MM-DD`.
+  Future<SavedTrip> saveTrip({required String destination, required int days, required int travelers, required double budget, ItineraryResult? itinerary, String source = 'ai', String name = '', String startDate = ''});
+  Future<SavedTrip> savedTrip(int id);
+  Future<void> deleteTrip(int id);
+
+  /// Adds an activity to 1-based [day]; returns the whole updated trip.
+  Future<SavedTrip> addTripItem(int tripId, {required int day, required String text, String time = '', String endTime = '', String place = ''});
   Future<ItineraryJob> planItinerary(ItineraryRequest req);
 
   Future<List<Review>> myReviews();

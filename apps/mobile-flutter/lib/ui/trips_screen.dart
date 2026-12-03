@@ -4,6 +4,8 @@ import '../app_scope.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../data/models_engage.dart';
+import 'create_trip_screen.dart';
+import 'trip_detail_screen.dart';
 import 'widgets/common.dart';
 
 /// Renders an AI/community itinerary: per-day cards plus the budget breakdown.
@@ -66,11 +68,26 @@ class _TripsScreenState extends State<TripsScreen> {
     if (mounted) setState(() => _version++);
   }
 
+  Future<void> _createTrip() async {
+    final nav = Navigator.of(context);
+    final t = await nav.push<SavedTrip>(MaterialPageRoute(builder: (_) => const CreateTripScreen()));
+    if (!mounted) return;
+    setState(() => _version++);
+    if (t != null) await _openTrip(t);
+  }
+
+  Future<void> _openTrip(SavedTrip t) async {
+    await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => TripDetailScreen(trip: t)));
+    if (mounted) setState(() => _version++); // activities may have been added or the trip deleted
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = AppScope.apiOf(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('ทริปของฉัน')),
+      appBar: AppBar(title: const Text('ทริปของฉัน'), actions: [
+        IconButton(key: const Key('create-trip'), tooltip: 'สร้างทริปเอง', icon: const Icon(Icons.add_rounded), onPressed: _createTrip),
+      ]),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('plan-with-ai'),
         onPressed: _openPlanner,
@@ -83,7 +100,7 @@ class _TripsScreenState extends State<TripsScreen> {
         key: ValueKey('t-$_version'),
         load: api.savedTrips,
         builder: (context, items, reload) {
-          if (items.isEmpty) return const EmptyState(Icons.luggage_outlined, 'ยังไม่มีทริปที่บันทึก\nให้ AI ช่วยวางแผนทริปแรกของคุณ');
+          if (items.isEmpty) return const EmptyState(Icons.luggage_outlined, 'ยังไม่มีทริปที่บันทึก\nกด + เพื่อสร้างทริปเอง หรือให้ AI ช่วยวางแผน');
           return RefreshIndicator(
             onRefresh: reload,
             child: ListView.separated(
@@ -94,14 +111,14 @@ class _TripsScreenState extends State<TripsScreen> {
                 final t = items[i];
                 return TepCard(
                   key: Key('trip-${t.id}'),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TripDetailScreen(trip: t))),
+                  onTap: () => _openTrip(t),
                   child: Row(children: [
                     const Icon(Icons.luggage_rounded, color: TepColors.primary),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(t.destination, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                        Text('${t.days} วัน · ${t.travelers} คน · งบ ${thb(t.budget)}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: TepColors.muted, fontSize: 13)),
+                        Text(t.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                        Text('${t.name.trim().isNotEmpty ? '${t.destination} · ' : ''}${t.start != null ? '${dmy(t.start!)} · ' : ''}${t.days} วัน · ${t.travelers} คน · งบ ${thb(t.budget)}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: TepColors.muted, fontSize: 13)),
                       ]),
                     ),
                     const Icon(Icons.chevron_right_rounded),
@@ -112,23 +129,6 @@ class _TripsScreenState extends State<TripsScreen> {
           );
         },
       ),
-    );
-  }
-}
-
-class TripDetailScreen extends StatelessWidget {
-  const TripDetailScreen({super.key, required this.trip});
-  final SavedTrip trip;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(trip.destination, maxLines: 1, overflow: TextOverflow.ellipsis)),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('${trip.days} วัน · ${trip.travelers} คน · งบ ${thb(trip.budget)}', style: const TextStyle(color: TepColors.muted)),
-        const SizedBox(height: 12),
-        if (trip.itinerary != null) ItineraryView(trip.itinerary!) else const EmptyState(Icons.map_outlined, 'ทริปนี้ยังไม่มีรายละเอียดแผน'),
-      ]),
     );
   }
 }
@@ -146,6 +146,7 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
   final _budget = TextEditingController(text: '15000');
   final _styles = <String>{'ทะเล'};
   int _days = 3, _travelers = 2;
+  DateTime? _start; // optional, stored with the saved trip (sabai_app planner had it)
   bool _busy = false;
   ItineraryJob? _job;
   bool _saved = false;
@@ -184,7 +185,14 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
     final req = _request();
     final t = await guarded(
       context,
-      () => api.saveTrip(destination: req.destination, days: req.days, travelers: req.travelers, budget: req.budget, itinerary: _job?.result),
+      () => api.saveTrip(
+        destination: req.destination,
+        days: req.days,
+        travelers: req.travelers,
+        budget: req.budget,
+        itinerary: _job?.result,
+        startDate: _start == null ? '' : isoDate(_start!),
+      ),
     );
     if (!mounted || t == null) return;
     setState(() => _saved = true);
@@ -219,6 +227,18 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
             const SizedBox(height: 8),
             _stepper('จำนวนวัน', _days, 1, 14, (v) => _days = v, const Key('ai-days')),
             _stepper('ผู้เดินทาง', _travelers, 1, 10, (v) => _travelers = v, const Key('ai-travelers')),
+            ListTile(
+              key: const Key('ai-start'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.event_rounded, color: TepColors.primary),
+              title: Text(_start == null ? 'วันเริ่มเดินทาง (ไม่บังคับ)' : 'เริ่ม ${dmy(_start!)}'),
+              trailing: _start == null ? null : IconButton(tooltip: 'ล้างวันที่', icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _start = null)),
+              onTap: () async {
+                final now = DateTime.now();
+                final d = await showDatePicker(context: context, initialDate: _start ?? now, firstDate: DateTime(now.year - 1), lastDate: DateTime(now.year + 5));
+                if (d != null && mounted) setState(() => _start = d);
+              },
+            ),
             const SizedBox(height: 4),
             Wrap(spacing: 8, runSpacing: 4, children: [
               for (final s in _styleOptions)

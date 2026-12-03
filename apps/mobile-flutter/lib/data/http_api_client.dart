@@ -206,14 +206,34 @@ class HttpApiClient implements ApiClient {
   Future<List<SavedTrip>> savedTrips() async => _items(await _call('GET', _uri('/trips/saved'))).map(SavedTrip.fromJson).toList();
 
   @override
-  Future<SavedTrip> saveTrip({required String destination, required int days, required int travelers, required double budget, ItineraryResult? itinerary, String source = 'ai'}) async =>
+  Future<SavedTrip> saveTrip({required String destination, required int days, required int travelers, required double budget, ItineraryResult? itinerary, String source = 'ai', String name = '', String startDate = ''}) async =>
       SavedTrip.fromJson(await _call('POST', _uri('/trips/saved'), body: {
+        if (name.trim().isNotEmpty) 'name': name.trim(),
+        if (startDate.isNotEmpty) 'startDate': startDate,
         'destination': destination,
         'days': days,
         'travelers': travelers,
         'budget': budget,
         'source': source,
         if (itinerary != null) 'itinerary': itinerary.toJson(),
+      }));
+
+  @override
+  Future<SavedTrip> savedTrip(int id) async => SavedTrip.fromJson(await _call('GET', _uri('/trips/saved/$id')));
+
+  @override
+  Future<void> deleteTrip(int id) async {
+    await _call('DELETE', _uri('/trips/saved/$id'));
+  }
+
+  @override
+  Future<SavedTrip> addTripItem(int tripId, {required int day, required String text, String time = '', String endTime = '', String place = ''}) async =>
+      SavedTrip.fromJson(await _call('POST', _uri('/trips/saved/$tripId/items'), body: {
+        'day': day,
+        'text': text,
+        if (time.isNotEmpty) 'time': time,
+        if (endTime.isNotEmpty) 'endTime': endTime,
+        if (place.trim().isNotEmpty) 'place': place.trim(),
       }));
 
   @override

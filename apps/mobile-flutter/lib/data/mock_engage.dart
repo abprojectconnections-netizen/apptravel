@@ -96,12 +96,57 @@ mixin MockEngage implements ApiClient {
   Future<List<SavedTrip>> savedTrips() => _e(() => List.of(_trips));
 
   @override
-  Future<SavedTrip> saveTrip({required String destination, required int days, required int travelers, required double budget, ItineraryResult? itinerary, String source = 'ai'}) => _e(() {
+  Future<SavedTrip> saveTrip({required String destination, required int days, required int travelers, required double budget, ItineraryResult? itinerary, String source = 'ai', String name = '', String startDate = ''}) => _e(() {
         if (destination.trim().isEmpty) throw _invalid('destination', 'กรุณาระบุจุดหมาย');
-        if (days < 1 || days > 14) throw _invalid('days', 'จำนวนวันต้องอยู่ระหว่าง 1–14');
-        final t = SavedTrip(id: _nextTrip++, destination: destination, days: days, travelers: travelers, budget: budget, source: source, itinerary: itinerary);
+        final maxDays = source == 'manual' ? 60 : 14;
+        if (days < 1 || days > maxDays) throw _invalid('days', 'จำนวนวันต้องอยู่ระหว่าง 1–$maxDays');
+        if (name.trim().length > 120) throw _invalid('name', 'ชื่อทริปยาวเกิน 120 ตัวอักษร');
+        if (startDate.isNotEmpty && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(startDate)) throw _invalid('startDate', 'วันที่ไม่ถูกต้อง');
+        // Same rule as the API: stored days are numbered 1..n in order.
+        final it = itinerary == null
+            ? null
+            : ItineraryResult(days: [for (var i = 0; i < itinerary.days.length; i++) ItineraryDay(day: i + 1, title: itinerary.days[i].title, items: itinerary.days[i].items)], budget: itinerary.budget);
+        final t = SavedTrip(
+            id: _nextTrip++, name: name.trim(), startDate: startDate, destination: destination, days: days, travelers: travelers, budget: budget, source: source, itinerary: it);
         _trips.insert(0, t);
         return t;
+      });
+
+  SavedTrip _tripById(int id) =>
+      _trips.firstWhere((t) => t.id == id, orElse: () => throw const ApiException(status: 404, code: 'NOT_FOUND', title: 'Not Found'));
+
+  @override
+  Future<SavedTrip> savedTrip(int id) => _e(() => _tripById(id));
+
+  @override
+  Future<void> deleteTrip(int id) => _e(() {
+        _trips.remove(_tripById(id));
+      });
+
+  static final _clock = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
+
+  @override
+  Future<SavedTrip> addTripItem(int tripId, {required int day, required String text, String time = '', String endTime = '', String place = ''}) => _e(() {
+        final t = _tripById(tripId);
+        final txt = text.trim();
+        if (txt.isEmpty || txt.length > 200) throw _invalid('text', 'กรุณาระบุชื่อกิจกรรม (ไม่เกิน 200 ตัวอักษร)');
+        if (time.isNotEmpty && !_clock.hasMatch(time)) throw _invalid('time', 'เวลาไม่ถูกต้อง');
+        if (endTime.isNotEmpty && (!_clock.hasMatch(endTime) || time.isEmpty || endTime.compareTo(time) < 0)) {
+          throw _invalid('endTime', 'เวลาสิ้นสุดต้องไม่ก่อนเวลาเริ่ม');
+        }
+        if (day < 1 || day > t.days) throw _invalid('day', 'วันต้องอยู่ระหว่าง 1–${t.days}');
+        final item = ItineraryItem(time: time, endTime: endTime, text: txt, place: place.trim());
+        final days = [...?t.itinerary?.days];
+        final at = days.indexWhere((d) => d.day == day);
+        if (at >= 0) {
+          days[at] = ItineraryDay(day: day, title: days[at].title, items: [...days[at].items, item]);
+        } else {
+          final pos = days.indexWhere((d) => d.day > day);
+          days.insert(pos < 0 ? days.length : pos, ItineraryDay(day: day, title: 'วันที่ $day', items: [item]));
+        }
+        final updated = t.copyWith(itinerary: ItineraryResult(days: days, budget: t.itinerary?.budget ?? const []));
+        _trips[_trips.indexOf(t)] = updated;
+        return updated;
       });
 
   @override
