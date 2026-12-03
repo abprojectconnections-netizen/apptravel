@@ -88,8 +88,9 @@ func TestPushTokenAndPresign(t *testing.T) {
 	}
 
 	code, m, _ := e.do("POST", "/v1/media/presign", tok, map[string]any{"contentType": "image/png", "purpose": "post_image"})
-	key, _ := m["objectKey"].(string)
-	if code != 200 || !strings.HasPrefix(key, "post_image/") || !strings.HasSuffix(key, ".png") || m["uploadUrl"] == "" {
+	raw, _ := m["objectKey"].(string)
+	// raw uploads land in the non-public incoming/ area; publicUrl only exists after finalize
+	if code != 200 || !strings.HasPrefix(raw, "incoming/post_image/") || !strings.HasSuffix(raw, ".png") || m["uploadUrl"] == "" || m["publicUrl"] != nil {
 		t.Fatal(code, m)
 	}
 	for _, b := range []map[string]any{{"contentType": "text/html", "purpose": "avatar"}, {"contentType": "image/png", "purpose": "other"}} {
@@ -100,7 +101,16 @@ func TestPushTokenAndPresign(t *testing.T) {
 	if c, _, _ := e.do("POST", "/v1/media/presign", tok, map[string]any{"contentType": "image/png", "purpose": "listing_image"}); c != 403 {
 		t.Fatalf("travelers must not upload listing images: %d", c)
 	}
-	// a posted image key must come from presign
+	// a raw (unprocessed) upload can never be attached to a post
+	if c, _, _ := e.do("POST", "/v1/community/posts", tok, map[string]any{"type": "story", "text": "มีรูปประกอบโพสต์นี้", "imageObjectKey": raw}); c != 422 {
+		t.Fatalf("raw incoming key accepted: %d", c)
+	}
+	// finalize (DEV mock mode: maps the key) -> the finalized key is accepted
+	code, f, _ := e.do("POST", "/v1/media/finalize", tok, map[string]any{"objectKey": raw})
+	key, _ := f["objectKey"].(string)
+	if code != 200 || key != strings.TrimPrefix(raw, "incoming/") {
+		t.Fatal(code, f)
+	}
 	if c, _, _ := e.do("POST", "/v1/community/posts", tok, map[string]any{"type": "story", "text": "มีรูปประกอบโพสต์นี้", "imageObjectKey": key}); c != 201 {
 		t.Fatal(c)
 	}
@@ -112,7 +122,7 @@ func TestPresignRealStorageSignsURL(t *testing.T) {
 	})
 	_, m, _ := e.do("POST", "/v1/media/presign", e.login(), map[string]any{"contentType": "image/jpeg", "purpose": "avatar"})
 	u, _ := m["uploadUrl"].(string)
-	if !strings.HasPrefix(u, "http://localhost:9000/tep-media/avatar/") || !strings.Contains(u, "X-Amz-Signature=") || strings.Contains(u, "sk") && strings.Contains(u, "SecretKey") {
+	if !strings.HasPrefix(u, "http://localhost:9000/tep-media/incoming/avatar/") || !strings.Contains(u, "X-Amz-Signature=") || strings.Contains(u, "sk") && strings.Contains(u, "SecretKey") {
 		t.Fatal(u)
 	}
 }
@@ -214,8 +224,13 @@ func TestListingImagePresignByRole(t *testing.T) {
 	body := map[string]any{"contentType": "image/webp", "purpose": "listing_image"}
 	for name, tok := range map[string]string{"partner": e.loginAs("partner@tep.dev"), "staff": e.loginAs("staff@tep.dev"), "admin": ad} {
 		code, m, _ := e.do("POST", "/v1/media/presign", tok, body)
-		if code != 200 || m["objectKey"] == nil || m["publicUrl"] == nil || !strings.HasPrefix(m["objectKey"].(string), "listing_image/") {
+		if code != 200 || m["objectKey"] == nil || !strings.HasPrefix(m["objectKey"].(string), "incoming/listing_image/") {
 			t.Errorf("%s: presign = %d %v", name, code, m)
+			continue
+		}
+		code, f, _ := e.do("POST", "/v1/media/finalize", tok, map[string]any{"objectKey": m["objectKey"]})
+		if code != 200 || f["publicUrl"] == nil || !strings.HasPrefix(f["objectKey"].(string), "listing_image/") {
+			t.Errorf("%s: finalize = %d %v", name, code, f)
 		}
 	}
 	for name, tok := range map[string]string{"traveler": e.login(), "moderator": e.makeModerator(ad, "mod-img@example.com")} {

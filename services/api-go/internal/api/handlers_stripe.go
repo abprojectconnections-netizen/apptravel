@@ -29,6 +29,7 @@ func (s *Server) stripeCreate(ctx context.Context, pi *intentRec) error {
 		return err
 	}
 	pi.ClientSecret = in.ClientSecret
+	pi.ProviderRef = in.ID
 	return nil
 }
 

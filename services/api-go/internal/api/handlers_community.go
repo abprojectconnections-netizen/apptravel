@@ -65,8 +65,10 @@ func (s *Server) createPost(w http.ResponseWriter, r *http.Request, uid int64) {
 	if len([]rune(in.Destination)) > 100 {
 		errs = append(errs, fe("destination", "max 100 characters"))
 	}
-	if in.ImageObjectKey != "" && (!strings.HasPrefix(in.ImageObjectKey, "post_image/") || len(in.ImageObjectKey) > 255 || strings.Contains(in.ImageObjectKey, "..")) {
-		errs = append(errs, fe("imageObjectKey", "must be a key returned by /media/presign for purpose post_image"))
+	// Only the caller's own FINALIZED image (written by the API after validation and metadata removal) may be used;
+	// raw "incoming/" uploads and other users' images are rejected.
+	if in.ImageObjectKey != "" && (!strings.HasPrefix(in.ImageObjectKey, "post_image/"+itoa64(uid)+"/") || len(in.ImageObjectKey) > 255 || strings.Contains(in.ImageObjectKey, "..")) {
+		errs = append(errs, fe("imageObjectKey", "must be your objectKey returned by /media/finalize for purpose post_image"))
 	}
 	if len(errs) > 0 {
 		httpx.Invalid(w, r, errs...)

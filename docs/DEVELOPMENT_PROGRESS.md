@@ -71,3 +71,25 @@ A first startup using the default host ports collided with an existing MinIO sta
 - [x] `.env` generation scripts, backup/restore scripts + runbook (bash round trip verified).
 - [ ] Docker Compose on a real daemon; Flutter on device — pending on the user's machine.
 - [ ] Roadmap P2-P7 (back-office completeness, payment sandbox, security hardening, QA >= 80% coverage, staging) — see `docs/implementation/roadmap.md`.
+
+## Update 2026-12-01 (branch `feat/media-finalize-strip-metadata`)
+- Added `POST /v1/media/finalize` and the `incoming/` upload area: photos are validated and stripped of EXIF/GPS before they become public (privacy fix — previously the original file, including location, was served as-is).
+- New packages: `internal/media` (decode/orient/resize/re-encode), `internal/objstore` client (presigned get/put/delete) and `objstore/s3fake` (test double that verifies SigV4).
+- Contract change: `/media/presign` no longer returns `publicUrl`; posts reject raw `incoming/` keys and other users' keys. No Flutter code used presign, so no client change was needed.
+- Verified: `go vet`, `go test -race ./...` (all packages pass), `scripts/openapi_parity.py` (119/119). Not verified: compose `minio-init` policy/lifecycle commands (no Docker daemon).
+## Update 2026-12-01 (branch `feat/firebase-analytics`)
+- Flutter: optional Firebase Analytics behind an `Analytics` interface (`lib/core/analytics.dart`, `lib/core/firebase_env.dart`); config via `--dart-define-from-file=firebase.local.json` (git-ignored, template `firebase.example.json`). Default build and all existing tests run with `NoopAnalytics`.
+- New tests: `test/firebase_env_test.dart`. Verification pending CI (no Flutter SDK locally); offline syntax check passed.
+## Update 2026-12-01 (branch `feat/payment-reconcile`, roadmap P3)
+- Stripe provider reconciliation for missed webhooks: background job every `PSP_RECONCILE_MINUTES` (default 5) and `POST /admin/v1/payments/psp-reconcile` (admin, audited). Applies only evidence from Stripe (paid + matching amount → succeeded; cancelled → failed; unpaid > 24 h → cancel at Stripe, then failed); ambiguous cases are reported and left pending.
+- Stripe client: `FindByIntentID` (Search API, injection-safe id), `Cancel` (idempotent). Live-mode objects are still refused.
+- Verified: `go vet`, `go test -race ./...` all pass; stripe package coverage 93.8%; 10 targeted mutants all caught; OpenAPI parity 119/119. Not verified: against the real Stripe test API (no test account yet — Stripe mock first, per decision).
+
+## Update 2026-12-01 — migration 0008 (approved by the user)
+- `payment_intents.provider_ref` + unique index + `(status, created_at)` index. Stripe id saved when the intent is created; reconciliation reads it with `GET /v1/payment_intents/{id}` (strongly consistent) and checks `metadata.intent_id` points back to the same intent; legacy rows use Search.
+- Verified: full Go suite in memory **and on MySQL 8.0.46** (`TEP_TEST_MYSQL_DSN`); migration up/down/up on a database with rows; 5 targeted mutants caught; stripe package coverage 94.6%.
+
+## Update 2026-12-01 (roadmap P4/P5 — CI gates)
+- CI `api` job: `gofmt -l` must be empty; coverage profile + `scripts/coverage_gate.py` (per-package floors = coverage measured today, packages ≥80% must stay ≥80%, new packages need a floor) with the table in the job summary and `coverage.out` uploaded as an artifact.
+- New CI job `vuln`: `golang/govulncheck-action@v1` on `services/api-go` (reachable vulnerabilities, stdlib included).
+- Verified locally: `actionlint` (only the 2 pre-existing SC2034 warnings), gate passes on today's profile and fails on a coverage drop and on a new untested package (pipefail checked). Not verified: govulncheck itself (Go vuln DB unreachable from the authoring sandbox) — the first CI run is the real check and may report findings that need a Go/dependency bump.

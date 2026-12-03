@@ -73,6 +73,8 @@ type intentRec struct {
 	UserID    int64
 	BookingID int64 // 0 for wallet top-up
 	Created   time.Time
+	// ProviderRef is the PSP object id (Stripe pi_...); empty for mock/wallet intents and rows created before 0008.
+	ProviderRef string
 }
 
 type idemRec struct {
@@ -131,6 +133,9 @@ type Tx interface {
 	GetIntent(id string, lock bool) (*intentRec, error)
 	SaveIntent(pi *intentRec) error
 	PendingIntents(uid int64) ([]*intentRec, error)
+	// StalePendingIntents returns PSP (card/promptpay) intents still pending that were created before `before`,
+	// oldest first, for provider reconciliation.
+	StalePendingIntents(before time.Time, limit int) ([]*intentRec, error)
 	RecordPayment(bookingID int64, intentID, method string, amount float64, status string, now time.Time) error
 	MarkPaymentRefunded(bookingID int64) error
 	AdminPayments(f PaymentFilter) ([]PaymentAdmin, int, error) // newest first

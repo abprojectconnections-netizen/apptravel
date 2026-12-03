@@ -161,6 +161,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/webhooks/payments/{provider}", s.paymentWebhook)
 	m.HandleFunc("POST /v1/devices/push-tokens", s.authed(s.registerPushToken))
 	m.HandleFunc("POST /v1/media/presign", s.authed(s.presignUpload))
+	m.HandleFunc("POST /v1/media/finalize", s.authed(s.finalizeUpload))
 
 	s.engageRoutes(m)
 	s.communityRoutes(m)

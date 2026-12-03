@@ -10,3 +10,8 @@ web/
 linux/
 macos/
 windows/
+
+# Firebase build config (per developer / per environment; use firebase.example.json as template)
+firebase.local.json
+firebase.*.json
+!firebase.example.json

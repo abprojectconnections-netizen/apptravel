@@ -35,9 +35,14 @@ type Config struct {
 
 	// Stripe SANDBOX (test mode only). Empty StripeSecretKey disables Stripe; sk_live_ keys are rejected.
 	StripeSecretKey, StripeWebhookSecret, StripeAPIBase string
+	// PSPReconcileMinutes: how often pending Stripe intents are checked against Stripe (missed webhooks). 0 disables.
+	PSPReconcileMinutes int
 
 	// S3-compatible object storage (MinIO in DEV) for presigned uploads. S3Endpoint is the URL clients can reach.
 	S3Endpoint, S3Bucket, S3Region, S3AccessKey, S3SecretKey string
+	// S3InternalEndpoint is how the API itself reaches the store (Docker: http://minio:9000).
+	// Defaults to S3Endpoint. Used to process uploads server-side (see /v1/media/finalize).
+	S3InternalEndpoint string
 }
 
 func getenv(k, def string) string {
@@ -77,6 +82,7 @@ func Load() Config {
 
 		WebhookSecret: getenv("WEBHOOK_SECRET", ""),
 
+		PSPReconcileMinutes: atoiDef(getenv("PSP_RECONCILE_MINUTES", "5"), 5),
 		RateLimitPerMin:     atoiDef(getenv("RATE_LIMIT_PER_MIN", devOff("600")), 600),
 		AuthRateLimitPerMin: atoiDef(getenv("AUTH_RATE_LIMIT_PER_MIN", devOff("20")), 20),
 		TrustProxy:          getenv("TRUST_PROXY", "false") == "true",
@@ -88,6 +94,7 @@ func Load() Config {
 		S3Region:            getenv("S3_REGION", "us-east-1"),
 		S3AccessKey:         getenv("S3_ACCESS_KEY", ""),
 		S3SecretKey:         getenv("S3_SECRET_KEY", ""),
+		S3InternalEndpoint:  getenv("S3_INTERNAL_ENDPOINT", getenv("S3_ENDPOINT", "")),
 	}
 }
 

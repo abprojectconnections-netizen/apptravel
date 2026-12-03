@@ -27,6 +27,20 @@ docker compose up --build                   # from repo root
 flutter run --dart-define=API_MODE=http --dart-define=API_BASE_URL=http://10.0.2.2:8080
 ```
 
+## Firebase Analytics (optional)
+Firebase is **off** unless the build carries a config for the current platform *and* `ANALYTICS_ENABLED=true`.
+Values come from a git-ignored file, never from source:
+
+```bash
+cp firebase.example.json firebase.local.json        # fill in from Firebase console → Project settings → Your apps
+flutter create --platforms=web .                    # once (web/ is git-ignored)
+flutter run -d chrome --dart-define-from-file=firebase.local.json
+```
+
+- Each platform needs its **own** app registration (Web, Android, iOS have different `appId`s). A web config is never used on Android/iOS — those builds simply run without analytics until `FIREBASE_ANDROID_*` / `FIREBASE_IOS_*` are filled.
+- Only the internal numeric user id is sent (`setUserId`), never email/phone/name. Events today: `login`, `sign_up`.
+- Before enabling in staging/production: restrict the API key (Google Cloud → Credentials → HTTP referrers / app restrictions), enable App Check, and show the privacy notice / consent required by PDPA.
+
 ## Test
 ```bash
 flutter analyze
