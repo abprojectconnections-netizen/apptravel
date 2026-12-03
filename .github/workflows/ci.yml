@@ -45,20 +45,23 @@ jobs:
         working-directory: .
         run: python3 -m pip install --quiet pyyaml && python3 scripts/openapi_parity.py
       - run: go test -race -count=1 -coverprofile=coverage.out ./...
-      - name: Coverage gate (per-package floors, ratchet toward 80 %)
+      - name: Same test-suite on the MySQL repository (API_MODE=db)
+        env:
+          TEP_TEST_MYSQL_DSN: tep:ci-db-pass@tcp(127.0.0.1:3306)/tep
+        # -coverpkg: count the internal/db and repo_sql code that only this run exercises
+        run: go test -race -count=1 -p 1 -coverpkg=./internal/... -coverprofile=coverage-mysql.out ./internal/api
+      - name: Coverage gate (in-memory + MySQL profiles merged; per-package floors, ratchet toward 80 %)
         working-directory: .
         shell: bash # pipefail: tee must not hide a failing gate
-        run: python3 scripts/coverage_gate.py services/api-go/coverage.out | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/coverage_gate.py services/api-go/coverage.out services/api-go/coverage-mysql.out | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: go-coverage
-          path: services/api-go/coverage.out
+          path: |
+            services/api-go/coverage.out
+            services/api-go/coverage-mysql.out
           retention-days: 14
-      - name: Same test-suite on the MySQL repository (API_MODE=db)
-        env:
-          TEP_TEST_MYSQL_DSN: tep:ci-db-pass@tcp(127.0.0.1:3306)/tep
-        run: go test -race -count=1 -p 1 ./internal/api
       - run: go build -o /tmp/tep-api ./cmd/api
       - name: Migrations + health (real MySQL/Redis)
         env:

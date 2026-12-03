@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Per-package Go coverage gate (ratchet toward the 80 % business-logic target).
 
-Usage: python3 scripts/coverage_gate.py services/api-go/coverage.out
+Usage: python3 scripts/coverage_gate.py PROFILE [PROFILE ...]
+  e.g. services/api-go/coverage.out services/api-go/coverage-mysql.out
+
+Several profiles (e.g. the in-memory run and the MySQL run with -coverpkg) are
+merged: a code block counts as covered if any run covered it.
 
 * Every package listed in FLOORS must stay at or above its floor. Floors are the
   measured coverage when the gate was introduced (2026-12-01; auth/httpx raised
@@ -18,10 +22,10 @@ from collections import defaultdict
 MODULE = "github.com/Bas-travel/tep/services/api-go/"
 TARGET = 80.0
 FLOORS = {
-    "internal/api": 65.0,
+    "internal/api": 84.0,  # merged in-memory + MySQL profiles (in-memory alone: 65.8%)
     "internal/auth": 93.0,
     "internal/config": 80.0,
-    "internal/db": 17.0,  # mostly MySQL code paths; exercised by the MySQL CI run, not this profile
+    "internal/db": 65.0,  # merged in-memory + MySQL profiles (2026-12-02)
     "internal/httpx": 99.0,
     "internal/media": 80.0,
     "internal/objstore": 80.0,
@@ -35,16 +39,18 @@ EXCLUDED = {
 LINE = re.compile(r"^(.+)/[^/]+\.go:\d+\.\d+,\d+\.\d+ (\d+) (\d+)$")
 
 
-def measure(path):
+def measure(paths):
     seen = {}
-    with open(path) as f:
-        for line in f:
+    for path in paths:
+        with open(path) as f:
+            lines = f.readlines()
+        for line in lines:
             m = LINE.match(line.strip())
             if not m:
                 continue
             block = line.rsplit(" ", 1)[0]
             pkg, stmts, count = m.group(1), int(m.group(2)), int(m.group(3))
-            # -race/-coverpkg can list a block more than once: covered if any entry is
+            # a block can appear in several profiles (and several times in one): covered if any entry is
             prev = seen.get(block)
             seen[block] = (pkg, stmts, max(count, prev[2] if prev else 0))
     total, hit = defaultdict(int), defaultdict(int)
@@ -56,11 +62,12 @@ def measure(path):
     return {p: 100.0 * hit[p] / total[p] for p in total if total[p]}
 
 
-def main(path):
-    cov = measure(path)
+def main(paths):
+    cov = measure(paths)
     if not cov:
-        print(f"no coverage data in {path}")
+        print(f"no coverage data in {', '.join(paths)}")
         return 1
+    print("profiles: " + ", ".join(paths) + "\n")
     failed = False
     print(f"{'package':28} {'coverage':>9} {'floor':>7}  status")
     for pkg in sorted(set(cov) | set(FLOORS)):
@@ -90,4 +97,4 @@ def main(path):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "services/api-go/coverage.out"))
+    sys.exit(main(sys.argv[1:] or ["services/api-go/coverage.out"]))
