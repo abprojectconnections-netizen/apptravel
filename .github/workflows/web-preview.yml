@@ -1,0 +1,54 @@
+name: Web preview (Firebase Hosting)
+
+# Builds the Flutter web app (mock API, analytics off) and deploys it to a Firebase Hosting
+# *preview channel* (temporary URL, expires after 7 days). Never deploys to the live channel.
+on:
+  pull_request:
+    paths:
+      - "apps/mobile-flutter/**"
+      - ".github/workflows/web-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write # preview URL comment
+  checks: write
+
+concurrency:
+  group: web-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-preview:
+    name: Build web + deploy preview channel
+    runs-on: ubuntu-latest
+    env:
+      # Empty for fork PRs and until the secret is added: the build still runs, the deploy is skipped.
+      FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5 }}
+    defaults:
+      run:
+        working-directory: apps/mobile-flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Add the web platform (web/ is git-ignored)
+        run: flutter create --platforms=web .
+      - name: Build (mock API, no Firebase config, analytics off)
+        run: flutter build web --release --dart-define=API_MODE=mock
+      - name: Deploy to a preview channel
+        if: env.FIREBASE_SA != ''
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5 }}
+          projectId: absmart-350e5
+          entryPoint: apps/mobile-flutter
+          expires: 7d
+          # channelId left empty: one preview channel per PR, never "live"
+      - name: Deploy skipped
+        if: env.FIREBASE_SA == ''
+        run: echo "::notice title=Firebase preview skipped::Secret FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5 is not set (or this is a fork PR). The web build succeeded."

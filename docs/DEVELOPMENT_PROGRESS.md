@@ -101,3 +101,6 @@ A first startup using the default host ports collided with an existing MinIO sta
 ## Update 2026-12-02 (branch `ci/mysql-coverage`)
 - The MySQL test run now writes `coverage-mysql.out` with `-coverpkg=./internal/...`; the gate merges it with the in-memory profile (a block is covered if either run covered it) and runs after the MySQL step. Floors raised: api 65 → 84, db 17 → 65. The gate fails if only the in-memory profile is supplied.
 - Verified locally against MySQL 8.0.46; actionlint unchanged (2 pre-existing SC2034).
+## Update 2026-12-02 (branch `feat/firebase-hosting-preview`)
+- Flutter web → Firebase Hosting **preview channels** per PR (`.github/workflows/web-preview.yml`, `apps/mobile-flutter/firebase.json`, `.firebaserc` → `absmart-350e5`). Mock API, analytics off, 7-day expiry, security headers + noindex. No live-channel deploy; production stays disabled until approved.
+- Needs the GitHub secret `FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5` (setup in `apps/mobile-flutter/README.md`); without it the build runs and the deploy is skipped.
