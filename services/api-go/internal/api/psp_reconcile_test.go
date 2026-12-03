@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -122,11 +123,15 @@ func newStripeEnv(t *testing.T) (*env, *fakeStripe) {
 	return e, f
 }
 
+// intentKeySeq makes every test Idempotency-Key unique. time.Now().UnixNano() is not: on Windows the clock is
+// coarse, two intents opened back to back got the same key and the server (correctly) replayed the first one.
+var intentKeySeq atomic.Int64
+
 // newPaidIntent books listing 6 and opens a card intent; returns booking id and intent id.
 func (e *env) newCardIntent(tok string) (float64, string) {
 	e.t.Helper()
 	_, b, _ := e.do("POST", "/v1/bookings", tok, map[string]any{"lines": []any{map[string]any{"listingId": 6, "quantity": 1}}})
-	code, pi, _ := e.do("POST", "/v1/payments/intents", tok, map[string]any{"bookingId": b["id"], "method": "card"}, "Idempotency-Key", "k-"+strconv.FormatInt(time.Now().UnixNano(), 10))
+	code, pi, _ := e.do("POST", "/v1/payments/intents", tok, map[string]any{"bookingId": b["id"], "method": "card"}, "Idempotency-Key", "k-"+strconv.FormatInt(intentKeySeq.Add(1), 10))
 	if code != 201 {
 		e.t.Fatalf("intent %d %v", code, pi)
 	}

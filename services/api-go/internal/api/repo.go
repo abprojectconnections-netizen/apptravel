@@ -158,6 +158,8 @@ type Tx interface {
 	AddTrip(uid int64, in SavedTripInput, now time.Time) (SavedTrip, error)
 	Trips(uid int64) ([]SavedTrip, error)
 	Trip(uid, id int64) (*SavedTrip, error)
+	DeleteTrip(uid, id int64) error                                  // ErrNotFound (also for another user's trip)
+	AddTripItem(uid, id int64, in TripItemInput) (*SavedTrip, error) // ErrNotFound; caller validates Day against the trip
 	AddReview(uid, listingID int64, rating int, comment string, now time.Time) (reviewRec, error)
 	Reviews(uid int64) ([]reviewRec, error)
 	AddTicket(uid int64, subject, message string, now time.Time) (SupportTicket, error)
