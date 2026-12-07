@@ -23,6 +23,8 @@ The script refuses to overwrite an existing `.env` (add `-Force` / `--force` to 
 | `MOCK_PAYMENT` | `true` | fake payment provider; **must be `false` in production** |
 
 ## 3. Start and verify
+> **Object storage = Silo.** MinIO removed its images from Docker Hub/quay.io in 2026; the `minio` and `minio-init` services now run `pgsty/silo` / `pgsty/mc` (community-maintained MinIO fork, same `MINIO_*` variables and S3 API), pinned to `RELEASE.2026-11-12T00-00-00Z`. If those images cannot be pulled either, start without storage: `docker compose up --build -d mysql redis api` (media upload unavailable).
+
 ```powershell
 docker compose up --build -d
 docker compose ps                                  # all services healthy
@@ -51,6 +53,27 @@ Without the `--dart-define` flags the app runs in mock mode (no backend).
 - Secrets are alphanumeric so they are safe inside the MySQL DSN and compose interpolation; do not add `$`, `#` or spaces if you edit by hand.
 - Ports (`API_PORT`, `MYSQL_PORT` (default 3307), `REDIS_PORT`, `MINIO_PORT`) can be changed in `.env` if they clash with local services.
 
+## Run the Go test suite against MySQL (local)
+The suite **empties every user-level table** of the database it points at, so never point it at `tep`. Use a separate `tep_test` database:
+```powershell
+$root = (Select-String '^MYSQL_ROOT_PASSWORD=' .env).Line.Split('=',2)[1]
+$app  = (Select-String '^MYSQL_PASSWORD=' .env).Line.Split('=',2)[1]
+docker compose exec -T -e MYSQL_PWD=$root mysql mysql -uroot -e "CREATE DATABASE IF NOT EXISTS tep_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON tep_test.* TO 'tep'@'%';"
+cd services\api-go
+$env:TEP_TEST_MYSQL_DSN = "tep:$app@tcp(127.0.0.1:<MYSQL_PORT>)/tep_test"
+go test -p 1 -count=1 -timeout 40m ./internal/api
+Remove-Item Env:TEP_TEST_MYSQL_DSN
+```
+On Docker Desktop for Windows the run takes about 17 minutes (CI on Linux: ~3), so the default 10-minute `go test` timeout is not enough: keep `-timeout 40m`.
+
+## Run the E2E tests (real app ↔ running API)
+```powershell
+cd apps\mobile-flutter
+flutter create --platforms=windows .     # once; generates the windows\ runner (not committed)
+flutter test integration_test -d windows --dart-define=E2E_API_URL=http://127.0.0.1:8081
+```
+The tests expect the fixed dev fixtures, so run them against an API with `DEMO_DATASET=false` (CI starts one in memory). Against the demo-dataset stack some fixed ids may differ.
+
 ## Troubleshooting
 | Symptom | Cause / fix |
 |---------|-------------|
@@ -58,3 +81,7 @@ Without the `--dart-define` flags the app runs in mock mode (no backend).
 | `Access denied for user 'tep'` after regenerating `.env` | old volume has old password — `docker compose down -v` |
 | API restarts, log says `JWT_SECRET` | value shorter than 32 chars or still a placeholder — regenerate |
 | `No supported devices` in Flutter | run `flutter create .` (step 4) |
+| `Bind for 127.0.0.1:3307 failed: port is already allocated` (or 8080, 6379, 9000) | another stack uses the port (`docker ps --filter "publish=3307"`). Change `MYSQL_PORT` / `API_PORT` / `REDIS_PORT` / `MINIO_PORT` in `.env` (any free port works; on the first Windows machine 3307, 8080, 8081 and 9001 were all taken by other stacks — verified: `MYSQL_PORT=3317`, `REDIS_PORT=6389`, `MINIO_PORT=9010`, `MINIO_CONSOLE_PORT=9011`) |
+| `curl` on 8080 answers a plain `404 page not found` | that is another program on port 8080, not this API (its 404s are JSON). Set `API_PORT` |
+| `pull access denied for minio/mc` or `minio/minio` | an old compose file: this repo uses `pgsty/silo` / `pgsty/mc` now (step 3). As a fallback start `mysql redis api` only |
+| `go test` against MySQL ends with `panic: test timed out after 10m0s` | add `-timeout 40m` (Windows Docker Desktop is slow) |

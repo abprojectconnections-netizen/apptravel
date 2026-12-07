@@ -104,3 +104,29 @@ A first startup using the default host ports collided with an existing MinIO sta
 ## Update 2026-12-02 (branch `feat/firebase-hosting-preview`)
 - Flutter web → Firebase Hosting **preview channels** per PR (`.github/workflows/web-preview.yml`, `apps/mobile-flutter/firebase.json`, `.firebaserc` → `absmart-350e5`). Mock API, analytics off, 7-day expiry, security headers + noindex. No live-channel deploy; production stays disabled until approved.
 - Needs the GitHub secret `FIREBASE_SERVICE_ACCOUNT_ABSMART_350E5` (setup in `apps/mobile-flutter/README.md`); without it the build runs and the deploy is skipped.
+
+## Update 2026-12-04 (PR #5 `feat/orange-port-ab`, merged into `feat/phase-03-sprint-1` as `1475022`)
+- Ported the remaining `sabai_app` features (local-only app, green theme) into `apps/mobile-flutter`, keeping the "Sunset Journey" orange theme only. `sabai_app` itself was not brought into the repository.
+- Mobile: theme lock test (`test/theme_lock_test.dart` fails if the orange tokens change or `TepApp` stops using `TepTheme`); flights screen (sandbox notice, origin/destination, cheapest / top-rated); Google Maps deep links (listing detail, per activity, whole-day route, max 10 stops); plan a trip by hand (name, destination, start date, 1..60 days) with trip detail, add activity (day, text, place, start/end time) and delete; optional start date in the AI planner.
+- API: migration 0009 (additive: `saved_trips.name`, `saved_trips.start_date`, `trip_day_items.end_time_label`); `POST /v1/trips/saved` takes `name`/`startDate` (manual trips 1..60 days, ai/community stay 1..14); new `DELETE /v1/trips/saved/{tripId}` and `POST /v1/trips/saved/{tripId}/items`; itinerary days carry their `day` number. OpenAPI parity 122/122.
+- Fix: `TestPSPReconcileRepairsMissedWebhooks` was flaky on Windows (`time.Now().UnixNano()` repeated as an Idempotency-Key on the coarse clock); keys now come from a counter.
+- Verified: Windows — `flutter analyze` (2 pre-existing infos only) and `flutter test`; `go test ./...` in memory. CI on PR #5 — all 10 checks green, including the Go suite and migration 0009 on MySQL 8, Flutter analyze/test, the Flutter↔Go contract test (new trips round trip), govulncheck and the Firebase web preview.
+- Not verified: a human UI pass on a device/emulator of the new screens; the map deep links open an external app, which tests do not exercise.
+
+## Update 2026-12-04 — roadmap P1: local Docker stack verified on the user's Windows machine
+- `scripts/setup-env.ps1` created `.env`; `docker compose up --build -d mysql redis api` built the API image and started MySQL 8.0, Redis 7 and the API (all three `healthy`).
+- `/health/ready` → `{"checks":{"mysql":"ok","redis":"ok"},"status":"ok"}`; the API applied migrations `0001`–`0009_trip_planning` on a fresh volume; demo login + `GET /v1/trips/saved` returned 200 (12 demo trips).
+- Full `internal/api` suite on that MySQL (separate `tep_test` database, `-timeout 40m -v`): **50/50 top-level tests passed** in 1025 s (Docker Desktop on Windows is ~5x slower than CI; the default 10-minute `go test` timeout is too short there).
+- Port clashes with other local stacks were solved through `.env` only (`API_PORT=8081`, `MYSQL_PORT=3317`, `REDIS_PORT=6389`).
+- Not verified: MinIO / `minio-init` — `minio/mc` (and `minio/minio`) are no longer pullable from Docker Hub, so object storage did not start. Replacement image is pending a decision. Backup/restore round trip (rest of P1) not run yet.
+
+## Update 2026-12-07 — roadmap P5 (written while the user's machine was offline; not run anywhere yet)
+- `internal/db` tests without MySQL: stdlib fake `database/sql` driver for `Migrate` (order, seed skip, idempotent reruns, every error path) and a fake RESP server for `PingRedis`; coverage gate floor for `internal/db` 65 → 90 (in-memory run with the real driver estimated ≈96%; the sandbox stub driver measured 78.6% without `Open`). CI confirms the real number.
+- E2E: `apps/mobile-flutter/integration_test/app_e2e_test.dart` drives the real app (`HttpApiClient`) against a running API — book + pay with Wallet → My Bookings; plan a trip by hand → add activity → delete (asserts the orange app bar); flights from the API; logout. New CI job `e2e` runs it on a Linux desktop build under `xvfb-run`. First real run will be on the PR.
+- Object storage: compose switched to Silo (`pgsty/silo`, `pgsty/mc`, pinned `RELEASE.2026-11-12T00-00-00Z`). Verified on Docker Desktop (Windows) 2026-12-07: images pull, `/minio/health/live` → 200 (`Server: Silo`), `minio-init` creates `tep-media`, sets `post_image/`, `avatar/`, `listing_image/` to anonymous download and adds the `incoming/` 1-day expiry. The init script used `grep`, which the `pgsty/mc` image does not ship; replaced by a shell `case` so the rule stays idempotent.
+- Measured on Windows with the real driver: `internal/db` coverage **95.7%** (gate floor 90). `flutter analyze` clean with the new `integration_test/` (2 pre-existing infos).
+
+## Update 2026-12-07 — roadmap P1 closed: backup/restore drill
+- `scripts/db-backup.ps1` → `backups/tep-20261204-234101.sql.gz`; `scripts/db-restore.ps1 -Target tep_restore_check` → `restore ok`; row counts of all **40 tables identical** (`differences=0`); a second restore without `-Yes` was refused (`already has 40 tables`). Scratch database dropped afterwards.
+- Remaining P1 note: the API container did not start on this machine in the last run only because port 8081 had been taken by another program meanwhile (not an app fault); pick a free `API_PORT`.
+
