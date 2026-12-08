@@ -215,6 +215,10 @@ class MockApiClient with MockEngage implements ApiClient {
           String? cursor,
           int limit = 20}) =>
       _t(() {
+        // Same bound as services/api-go (GET /v1/catalog/listings): the E2E run caught a screen asking for 100.
+        if (limit < 1 || limit > 50) {
+          throw const ApiException(status: 422, code: 'VALIDATION_FAILED', title: 'Validation failed', detail: 'limit must be 1..50');
+        }
         final needle = q?.trim().toLowerCase() ?? '';
         final all = kMockListings
             .where((l) {

@@ -39,6 +39,11 @@ Future<void> tapAndWait(WidgetTester tester, Finder target, Finder next) async {
 }
 
 Future<void> boot(WidgetTester tester) async {
+  // Phone-sized view: on a wide desktop window the app switches to its NavigationRail layout (TepBreakpoints),
+  // and these flows are written for the phone layout the app ships on.
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 2.5;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(TepApp(api: HttpApiClient(baseUrl: _apiUrl), modeLabel: 'http'));
   await waitFor(tester, find.byKey(const Key('submit')));
   // Login form is prefilled with the dev demo account (demo@tep.dev / Passw0rd!).

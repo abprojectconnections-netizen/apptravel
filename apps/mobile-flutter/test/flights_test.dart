@@ -45,6 +45,12 @@ void main() {
     });
   });
 
+  test('mock client enforces the API listing limit (1..50), as services/api-go does', () async {
+    final api = MockApiClient(latency: Duration.zero, settleAfter: Duration.zero);
+    await expectLater(api.listings(type: 'flight', limit: 100), throwsA(isA<ApiException>().having((e) => e.status, 'status', 422)));
+    expect((await api.listings(type: 'flight', limit: 50)).items, isNotEmpty);
+  });
+
   group('map links', () {
     test('search uri encodes the query', () {
       final u = mapsSearchUri(' หาดป่าตอง ภูเก็ต ');
