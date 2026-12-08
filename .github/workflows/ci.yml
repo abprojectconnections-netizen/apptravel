@@ -149,3 +149,42 @@ jobs:
         run: |
           flutter pub get
           flutter test test/integration
+
+  e2e:
+    name: E2E — Flutter app (Linux desktop) ↔ Go API
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api-go/go.mod
+          cache-dependency-path: services/api-go/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Linux desktop build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev xvfb
+      - name: Start API (mock mode, in-memory)
+        working-directory: services/api-go
+        env:
+          APP_ENV: dev
+          DEMO_DATASET: "false" # E2E asserts the fixed fixtures (listing 7, flights 9/23/24)
+          HTTP_ADDR: ":8080"
+          JWT_SECRET: ci-only-secret-0123456789abcdef0123456789
+        run: |
+          go build -o /tmp/tep-api ./cmd/api
+          /tmp/tep-api > /tmp/tep-api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8080/health/live && break; sleep 1; done
+      - name: Run E2E (integration_test on a virtual display)
+        working-directory: apps/mobile-flutter
+        run: |
+          flutter pub get
+          flutter create --platforms=linux .
+          xvfb-run -a flutter test integration_test -d linux --dart-define=E2E_API_URL=http://127.0.0.1:8080
+      - name: API log
+        if: always()
+        run: tail -n 200 /tmp/tep-api.log || true

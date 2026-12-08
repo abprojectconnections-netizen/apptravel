@@ -25,7 +25,7 @@ FLOORS = {
     "internal/api": 84.0,  # merged in-memory + MySQL profiles (in-memory alone: 65.8%)
     "internal/auth": 93.0,
     "internal/config": 80.0,
-    "internal/db": 65.0,  # merged in-memory + MySQL profiles (2026-12-02)
+    "internal/db": 90.0,  # 2026-12-07: fake-driver Migrate tests + fake Redis; real-driver in-memory run ≈96%
     "internal/httpx": 99.0,
     "internal/media": 80.0,
     "internal/objstore": 80.0,

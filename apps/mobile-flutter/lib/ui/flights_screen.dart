@@ -18,7 +18,7 @@ class FlightsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('เที่ยวบิน')),
       body: AsyncBody<ListingPage>(
-        load: () => api.listings(type: 'flight', limit: 100),
+        load: () => api.listings(type: 'flight', limit: 50), // API maximum; one page covers the sandbox catalogue
         builder: (context, page, reload) => _FlightsBody(all: page.items, reload: reload),
       ),
     );
