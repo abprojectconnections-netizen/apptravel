@@ -157,6 +157,10 @@ class MockApiClient with MockEngage implements ApiClient {
   @override
   Future<void> logout() => _t(() => _signedIn = false);
 
+  /// Mock state lives in memory, so there is never a session left from an earlier run.
+  @override
+  Future<bool> restoreSession() async => _signedIn;
+
   @override
   Future<void> changePassword(
           {required String currentPassword, required String newPassword}) =>

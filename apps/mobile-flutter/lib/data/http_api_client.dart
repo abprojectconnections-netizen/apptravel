@@ -6,14 +6,29 @@ import '../core/format.dart';
 import 'api_client.dart';
 import 'models.dart';
 import 'models_engage.dart';
+import 'token_store.dart';
 
-/// Real HTTP client for services/api-go. Tokens are kept in memory (secure storage is a Sprint 2 item).
+/// Real HTTP client for services/api-go. The access token lives in memory only; the refresh token is also written
+/// to [tokenStore] so a session survives an app restart (secure storage on devices, memory on web).
 class HttpApiClient implements ApiClient {
-  HttpApiClient({required this.baseUrl, http.Client? client}) : _http = client ?? http.Client();
+  HttpApiClient({required this.baseUrl, http.Client? client, TokenStore? tokenStore})
+      : _http = client ?? http.Client(),
+        _store = tokenStore ?? MemoryTokenStore();
 
   final String baseUrl;
   final http.Client _http;
+  final TokenStore _store;
   AuthTokens? _tokens;
+  Future<bool>? _refreshing;
+
+  Future<void> _setTokens(AuthTokens? t) async {
+    _tokens = t;
+    if (t == null || t.refreshToken.isEmpty) {
+      await _store.clear();
+    } else {
+      await _store.writeRefreshToken(t.refreshToken);
+    }
+  }
 
   Uri _uri(String path, [Map<String, String?> query = const {}]) {
     final q = <String, String>{for (final e in query.entries) if (e.value != null && e.value!.isNotEmpty) e.key: e.value!};
@@ -60,17 +75,33 @@ class HttpApiClient implements ApiClient {
     return _call(method, Uri.parse('$baseUrl$path').replace(queryParameters: q.isEmpty ? null : q), body: body);
   }
 
-  Future<bool> _refresh() async {
+  /// Single flight: the API rotates refresh tokens and treats reuse of an old one as theft (it revokes the whole
+  /// family), so parallel 401s must share one refresh instead of each sending the same token.
+  Future<bool> _refresh() {
     final t = _tokens;
-    if (t == null) return false;
+    if (t == null) return Future.value(false);
+    return _refreshing ??= _refreshWith(t.refreshToken).whenComplete(() => _refreshing = null);
+  }
+
+  Future<bool> _refreshWith(String refreshToken) async {
     try {
-      final j = await _call('POST', _uri('/auth/refresh'), body: {'refreshToken': t.refreshToken}, auth: false, retry: false);
-      _tokens = AuthTokens.fromJson(j);
+      final j = await _call('POST', _uri('/auth/refresh'), body: {'refreshToken': refreshToken}, auth: false, retry: false);
+      await _setTokens(AuthTokens.fromJson(j));
       return true;
-    } on ApiException {
+    } on ApiException catch (e) {
+      // Only a definite "no" ends the session; a network error keeps the saved token for the next try.
+      if (e.status != 0) await _setTokens(null);
       _tokens = null;
       return false;
     }
+  }
+
+  @override
+  Future<bool> restoreSession() async {
+    if (_tokens != null) return true;
+    final saved = await _store.readRefreshToken();
+    if (saved == null) return false;
+    return _refreshing ??= _refreshWith(saved).whenComplete(() => _refreshing = null);
   }
 
   List<Map<String, Object?>> _items(Map<String, Object?> j) =>
@@ -79,14 +110,14 @@ class HttpApiClient implements ApiClient {
   @override
   Future<void> login(String email, String password) async {
     final j = await _call('POST', _uri('/auth/login'), body: {'email': email, 'password': password}, auth: false);
-    _tokens = AuthTokens.fromJson(j);
+    await _setTokens(AuthTokens.fromJson(j));
   }
 
   @override
   Future<void> register({required String email, required String password, required String firstName, required String lastName}) async {
     final j = await _call('POST', _uri('/auth/register'),
         body: {'email': email, 'password': password, 'firstName': firstName, 'lastName': lastName}, auth: false);
-    _tokens = AuthTokens.fromJson(j);
+    await _setTokens(AuthTokens.fromJson(j));
   }
 
   @override
@@ -97,7 +128,7 @@ class HttpApiClient implements ApiClient {
     } on ApiException {
       // Best effort: local session is cleared regardless.
     } finally {
-      _tokens = null;
+      await _setTokens(null);
     }
   }
 

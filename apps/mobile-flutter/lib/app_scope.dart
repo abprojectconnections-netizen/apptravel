@@ -12,6 +12,27 @@ class SessionController extends ChangeNotifier {
   UserProfile? _user;
   UserProfile? get user => _user;
   bool get signedIn => _user != null;
+  bool _restoring = false;
+
+  /// True while [restore] checks for a saved session at startup (the app shows a splash instead of the login form).
+  bool get restoring => _restoring;
+
+  /// Signs back in silently from a refresh token saved by an earlier run. Any failure leaves the user signed out.
+  Future<void> restore() async {
+    _restoring = true;
+    notifyListeners();
+    try {
+      if (await api.restoreSession()) {
+        _user = await api.me();
+        await analytics.setUserId('${_user!.id}');
+      }
+    } catch (_) {
+      _user = null;
+    } finally {
+      _restoring = false;
+      notifyListeners();
+    }
+  }
 
   Future<void> login(String email, String password) async {
     await api.login(email, password);

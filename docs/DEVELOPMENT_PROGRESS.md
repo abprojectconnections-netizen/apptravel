@@ -130,3 +130,7 @@ A first startup using the default host ports collided with an existing MinIO sta
 - `scripts/db-backup.ps1` → `backups/tep-20261204-234101.sql.gz`; `scripts/db-restore.ps1 -Target tep_restore_check` → `restore ok`; row counts of all **40 tables identical** (`differences=0`); a second restore without `-Yes` was refused (`already has 40 tables`). Scratch database dropped afterwards.
 - Remaining P1 note: the API container did not start on this machine in the last run only because port 8081 had been taken by another program meanwhile (not an app fault); pick a free `API_PORT`.
 
+## Update 2026-12-08 — PR #6 merged (`c25c449`); roadmap P4: session persistence (in progress)
+- PR #6 CI: all 7 checks green; the first E2E run found a real bug (Flights asked for `limit=100`, API max 50 → 422) — fixed, mock client now enforces 1..50.
+- P4 secure token storage: `TokenStore` (`MemoryTokenStore` / `SecureTokenStore`), refresh token persisted after login/register/refresh and cleared on logout or a refused refresh (kept on a network error); `restoreSession()` at app start with a splash; refresh is single-flight so parallel 401s cannot reuse a rotated token (the API revokes the family on reuse). Tests: `test/session_restore_test.dart` (fake auth server with rotation). Web stays memory-only by decision.
+
