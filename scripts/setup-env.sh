@@ -21,7 +21,7 @@ if [[ -f "$DST" && -z "$FORCE" ]]; then
 fi
 
 # Alphanumeric only: safe inside the MySQL DSN, docker compose interpolation and shell quoting.
-gen() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; }
+gen() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c "$1"; }   # tr's broken-pipe notice is expected
 
 umask 077
 sed \

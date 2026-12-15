@@ -29,8 +29,9 @@ if [ "$MODE" = --rollback ]; then
 fi
 
 step "Preflight: $ENV_FILE"
-grep -q '__GENERATE__' <(grep -v '^[[:space:]]*#' "$ENV_FILE") && die "$ENV_FILE still has __GENERATE__ values (scripts/setup-env.sh --staging)"
-grep -Eqi 'sk_live_|rk_live_|pk_live_' "$ENV_FILE" && die "live Stripe keys found: staging is sandbox only (sk_test_ keys)"
+SETTINGS="$(grep -v '^[[:space:]]*#' "$ENV_FILE")"     # values only: the template's comments mention sk_live_ themselves
+grep -q '__GENERATE__' <<< "$SETTINGS" && die "$ENV_FILE still has __GENERATE__ values (scripts/setup-env.sh --staging)"
+grep -Eq '(sk|rk|pk)_live_' <<< "$SETTINGS" && die "live Stripe keys found: staging is sandbox only (sk_test_ keys)"
 for k in API_DOMAIN MEDIA_DOMAIN; do
   v="$(val "$k")"; [ -n "$v" ] || die "$k is empty"
   [[ "$v" == *staging.example.com ]] && die "$k is still the example value ($v)"
