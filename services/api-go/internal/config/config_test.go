@@ -107,3 +107,31 @@ func TestRateLimitDefaults(t *testing.T) {
 		t.Fatal("override")
 	}
 }
+
+func TestCORSAllowedOrigins(t *testing.T) {
+	t.Setenv("CORS_ALLOWED_ORIGINS", " https://staging.example.com , https://web.example.com:8443,")
+	c := Load()
+	if len(c.CORSAllowedOrigins) != 2 || c.CORSAllowedOrigins[0] != "https://staging.example.com" || c.CORSAllowedOrigins[1] != "https://web.example.com:8443" {
+		t.Fatalf("parsed %q", c.CORSAllowedOrigins)
+	}
+	base := Load()
+	base.JWTSecret = "0123456789abcdef0123456789abcdef-staging"
+	base.AppEnv = "beta"
+	for _, bad := range []string{"*", "https://*.example.com", "https://staging.example.com/", "https://staging.example.com/app", "staging.example.com", "http://staging.example.com", "https://u:p@staging.example.com"} {
+		c := base
+		c.CORSAllowedOrigins = []string{bad}
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "CORS_ALLOWED_ORIGINS") {
+			t.Errorf("%q accepted in beta: %v", bad, err)
+		}
+	}
+	c = base
+	c.CORSAllowedOrigins = []string{"https://staging.example.com"}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	c.AppEnv = "dev"
+	c.CORSAllowedOrigins = []string{"http://localhost:5000"}
+	if err := c.Validate(); err != nil {
+		t.Fatal("http origin should be fine in dev:", err)
+	}
+}

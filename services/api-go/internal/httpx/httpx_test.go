@@ -200,3 +200,55 @@ func TestClientIPFallbacks(t *testing.T) {
 		t.Fatal("invalid forwarded address must be ignored")
 	}
 }
+
+func TestCORSAllowlist(t *testing.T) {
+	called := false
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true })
+	off := CORSAllowlist(next, nil)
+	r0 := httptest.NewRequest(http.MethodGet, "/", nil)
+	r0.Header.Set("Origin", "https://staging.example.com")
+	w0 := httptest.NewRecorder()
+	off.ServeHTTP(w0, r0)
+	if w0.Header().Get("Access-Control-Allow-Origin") != "" || w0.Header().Get("Vary") != "" {
+		t.Fatal("empty allowlist must leave responses unchanged")
+	}
+	h := CORSAllowlist(next, []string{"https://staging.example.com"})
+
+	req := func(method, origin string, preflight bool) *httptest.ResponseRecorder {
+		called = false
+		r := httptest.NewRequest(method, "/v1/catalog/listings", nil)
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		if preflight {
+			r.Header.Set("Access-Control-Request-Method", "POST")
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+
+	w := req(http.MethodGet, "https://staging.example.com", false)
+	if w.Header().Get("Access-Control-Allow-Origin") != "https://staging.example.com" || !called {
+		t.Fatal("allowed origin not echoed", w.Header())
+	}
+	if w.Header().Get("Vary") != "Origin" {
+		t.Fatal("Vary: Origin missing (caches would mix origins)")
+	}
+	w = req(http.MethodGet, "https://evil.example", false)
+	if w.Header().Get("Access-Control-Allow-Origin") != "" || !called {
+		t.Fatal("unknown origin must get no CORS headers but still reach the handler", w.Header())
+	}
+	w = req(http.MethodGet, "", false)
+	if w.Header().Get("Access-Control-Allow-Origin") != "" || !called {
+		t.Fatal("same-origin / non-browser request changed")
+	}
+	w = req(http.MethodOptions, "https://staging.example.com", true)
+	if w.Code != 204 || called {
+		t.Fatal("preflight from allowed origin must be answered here", w.Code, called)
+	}
+	w = req(http.MethodOptions, "https://evil.example", true)
+	if w.Header().Get("Access-Control-Allow-Origin") != "" || !called {
+		t.Fatal("preflight from unknown origin must not be approved")
+	}
+}

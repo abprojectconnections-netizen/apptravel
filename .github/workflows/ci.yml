@@ -188,3 +188,57 @@ jobs:
       - name: API log
         if: always()
         run: tail -n 200 /tmp/tep-api.log || true
+
+  staging:
+    name: Staging rehearsal — docker-compose.staging.yml (Caddy TLS) + deploy script + smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DC: docker compose -f docker-compose.staging.yml --env-file .env.staging -p tep-staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create .env.staging (random secrets, *.localhost domains, Caddy internal CA on :8443)
+        run: |
+          scripts/setup-env.sh --staging
+          sed -i -e 's/^API_DOMAIN=.*/API_DOMAIN=api.localhost/' -e 's/^MEDIA_DOMAIN=.*/MEDIA_DOMAIN=media.localhost/' \
+                 -e 's/^HTTP_PORT=.*/HTTP_PORT=8088/' -e 's/^HTTPS_PORT=.*/HTTPS_PORT=8443/' \
+                 -e 's/^PUBLIC_PORT_SUFFIX=.*/PUBLIC_PORT_SUFFIX=:8443/' .env.staging
+      - name: Preflight refuses unsafe settings
+        run: |
+          cp .env.staging /tmp/good.env
+          # each bad setting must be refused for its own reason (grep the expected message)
+          check_refused() {
+            if ENV_FILE=/tmp/bad.env scripts/deploy-staging.sh --check > /tmp/out 2>&1; then cat /tmp/out; echo "::error::$1 was accepted"; exit 1; fi
+            grep -E "$2" /tmp/out || { cat /tmp/out; echo "::error::$1 refused for the wrong reason"; exit 1; }
+          }
+          sed 's/^STRIPE_SECRET_KEY=.*/STRIPE_SECRET_KEY=sk_live_x/' /tmp/good.env > /tmp/bad.env; check_refused "a live Stripe key" "live Stripe keys"
+          sed 's/^JWT_SECRET=.*/JWT_SECRET=__GENERATE__/' /tmp/good.env > /tmp/bad.env;            check_refused "an ungenerated secret" "__GENERATE__"
+          sed 's/^API_DOMAIN=.*/API_DOMAIN=api.staging.example.com/' /tmp/good.env > /tmp/bad.env; check_refused "the example domain" "example value"
+          sed 's/^CORS_ALLOWED_ORIGINS=.*/CORS_ALLOWED_ORIGINS=*/' /tmp/good.env > /tmp/bad.env;   check_refused "a wildcard CORS origin" "CORS_ALLOWED_ORIGINS entry"
+      - name: Preflight (--check) passes
+        run: scripts/deploy-staging.sh --check
+      - name: First deploy (empty volumes) + smoke test
+        run: SMOKE_CURL_EXTRA=-k scripts/deploy-staging.sh
+      - name: Only Caddy publishes ports
+        run: |
+          # `compose port` prints "invalid IP:0" and exits 0 for unpublished ports, so read PublishedPort instead
+          $DC ps --format '{{.Service}} {{range .Publishers}}{{.PublishedPort}} {{end}}' | tee /tmp/ports
+          if awk '$1 != "caddy" { for (i = 2; i <= NF; i++) if ($i != "0") bad = 1 } END { exit !bad }' /tmp/ports; then
+            echo "::error::a service other than caddy publishes a host port"; exit 1; fi
+          grep -Eq '^caddy .*8443' /tmp/ports
+          curl -sk -o /dev/null -w 'http->https redirect: %{http_code}\n' http://api.localhost:8088/health/live
+      - name: Redeploy (takes a backup first) + smoke test
+        run: |
+          SMOKE_CURL_EXTRA=-k scripts/deploy-staging.sh
+          ls -l backups/staging/
+          test "$(ls backups/staging/*.sql.gz | wc -l)" -ge 1
+      - name: Rollback to the previous API image + smoke test
+        run: |
+          scripts/deploy-staging.sh --rollback
+          CURL_EXTRA=-k SMOKE_ORIGIN=https://absmart-350e5.web.app scripts/smoke-test.sh https://api.localhost:8443
+      - name: Stack logs
+        if: always()
+        run: $DC logs --tail 80 api caddy minio-init || true
+      - name: Tear down (CI only)
+        if: always()
+        run: $DC down -v || true
