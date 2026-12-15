@@ -221,11 +221,11 @@ jobs:
         run: SMOKE_CURL_EXTRA=-k scripts/deploy-staging.sh
       - name: Only Caddy publishes ports
         run: |
-          $DC ps --format '{{.Service}} {{.Publishers}}'
-          for s in mysql redis minio api; do
-            if $DC port "$s" 3306 2>/dev/null || $DC port "$s" 6379 2>/dev/null || $DC port "$s" 9000 2>/dev/null || $DC port "$s" 8080 2>/dev/null; then
-              echo "::error::$s publishes a host port"; exit 1; fi
-          done
+          # `compose port` prints "invalid IP:0" and exits 0 for unpublished ports, so read PublishedPort instead
+          $DC ps --format '{{.Service}} {{range .Publishers}}{{.PublishedPort}} {{end}}' | tee /tmp/ports
+          if awk '$1 != "caddy" { for (i = 2; i <= NF; i++) if ($i != "0") bad = 1 } END { exit !bad }' /tmp/ports; then
+            echo "::error::a service other than caddy publishes a host port"; exit 1; fi
+          grep -Eq '^caddy .*8443' /tmp/ports
           curl -sk -o /dev/null -w 'http->https redirect: %{http_code}\n' http://api.localhost:8088/health/live
       - name: Redeploy (takes a backup first) + smoke test
         run: |
