@@ -1,0 +1,20 @@
+# STAGING reverse proxy: terminates TLS and is the only service with public ports.
+# Real domains get Let's Encrypt certificates automatically; *.localhost (CI / local rehearsal) gets Caddy's internal CA.
+# Caddy ignores incoming X-Forwarded-For from clients (no trusted_proxies set) and writes the real client IP,
+# so the API can safely run with TRUST_PROXY=true behind it (rate limits per real client).
+{$API_DOMAIN} {
+	encode gzip
+	reverse_proxy api:8080
+	log {
+		output stdout
+		format json
+	}
+}
+
+# Presigned upload/download URLs are signed for this host; Caddy keeps the Host header, so signatures stay valid.
+{$MEDIA_DOMAIN} {
+	request_body {
+		max_size 20MB
+	}
+	reverse_proxy minio:9000
+}

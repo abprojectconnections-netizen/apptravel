@@ -45,6 +45,12 @@ func main() {
 		log.Error("invalid configuration", "err", err)
 		os.Exit(2)
 	}
+	// -check-config: validate the environment and exit without touching MySQL/Redis (deploy preflight).
+	if len(os.Args) > 1 && os.Args[1] == "-check-config" {
+		log.Info("configuration ok", "env", cfg.AppEnv, "mode", cfg.APIMode, "mock_payment", cfg.MockPayment,
+			"stripe", cfg.StripeSecretKey != "", "cors_origins", len(cfg.CORSAllowedOrigins))
+		return
+	}
 	checks := map[string]api.Check{}
 	var opts []api.Option
 	if cfg.MySQLDSN != "" {
@@ -76,9 +82,13 @@ func main() {
 	bg, stopBG := context.WithCancel(context.Background())
 	defer stopBG()
 	go apiSrv.RunPSPReconciler(bg, time.Duration(cfg.PSPReconcileMinutes)*time.Minute)
+	var handler http.Handler = httpx.Chain(apiSrv.Handler(), log, cfg.AppEnv == "dev")
+	if cfg.AppEnv != "dev" {
+		handler = httpx.CORSAllowlist(handler, cfg.CORSAllowedOrigins)
+	}
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpx.RateLimit(httpx.SecurityHeaders(httpx.Chain(apiSrv.Handler(), log, cfg.AppEnv == "dev")), httpx.Limits{PerMinute: cfg.RateLimitPerMin, AuthPerMinute: cfg.AuthRateLimitPerMin, TrustProxy: cfg.TrustProxy}),
+		Handler:           httpx.RateLimit(httpx.SecurityHeaders(handler), httpx.Limits{PerMinute: cfg.RateLimitPerMin, AuthPerMinute: cfg.AuthRateLimitPerMin, TrustProxy: cfg.TrustProxy}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
