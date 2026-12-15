@@ -8,6 +8,7 @@ import 'core/theme.dart';
 import 'data/api_client.dart';
 import 'data/http_api_client.dart';
 import 'data/mock_api_client.dart';
+import 'data/token_store.dart';
 import 'data/models.dart';
 import 'ui/login_screen.dart';
 import 'ui/portal/portal_shell.dart';
@@ -28,7 +29,8 @@ Future<void> main() async {
         : kIsWeb
             ? 'http://localhost:8080'
             : 'http://10.0.2.2:8080';
-    api = HttpApiClient(baseUrl: baseUrl);
+    // Web keeps tokens in memory: the plugin's web storage is experimental and sits in localStorage.
+    api = HttpApiClient(baseUrl: baseUrl, tokenStore: kIsWeb ? MemoryTokenStore() : SecureTokenStore());
   } else {
     api = MockApiClient();
   }
@@ -49,6 +51,12 @@ class _TepAppState extends State<TepApp> {
   late final SessionController _session = SessionController(widget.api, analytics: widget.analytics);
 
   @override
+  void initState() {
+    super.initState();
+    _session.restore();
+  }
+
+  @override
   void dispose() {
     _session.dispose();
     super.dispose();
@@ -66,7 +74,9 @@ class _TepAppState extends State<TepApp> {
           listenable: _session,
           builder: (context, _) => _session.signedIn
               ? _authenticatedShell(_session, widget.modeLabel)
-              : LoginScreen(modeLabel: widget.modeLabel),
+              : _session.restoring
+                  ? const Scaffold(key: Key('session-restoring'), body: Center(child: CircularProgressIndicator()))
+                  : LoginScreen(modeLabel: widget.modeLabel),
         ),
         scrollBehavior: const MaterialScrollBehavior().copyWith(
           scrollbars: true,

@@ -16,6 +16,9 @@ abstract class ApiClient {
   Future<void> login(String email, String password);
   Future<void> register({required String email, required String password, required String firstName, required String lastName});
   Future<void> logout();
+
+  /// Signs back in from a refresh token saved by an earlier run. True when a session is active afterwards.
+  Future<bool> restoreSession();
   Future<UserProfile> me();
 
   Future<List<Destination>> destinations();

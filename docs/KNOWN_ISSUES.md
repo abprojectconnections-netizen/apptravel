@@ -27,7 +27,7 @@ _Last reviewed: 2026-12-04 (branch `feat/phase-03-sprint-1`, after PR #5)._
 - `package:flutter/material.dart` is deprecated in the newest Flutter stable; CI runs `flutter analyze --no-fatal-infos` until the migration is done as its own change.
 - Mock-mode traveler catalog is static (portal listing edits are not reflected to travelers in mock mode; HTTP mode is correct).
 - Rate limiting is in-process (not Redis-backed); refresh-token reuse hardening is covered by tests but not by a Redis store.
-- Secure token storage on devices is not implemented (tokens live in memory only).
+- Session persistence (2026-12-08): the refresh token is kept in OS secure storage (`flutter_secure_storage`: Keychain, Android Keystore, Windows Credential Locker, libsecret) and the app signs back in silently at start; the access token stays in memory. **Web keeps both in memory on purpose** (the plugin's web backend is experimental and lives in localStorage), so a browser reload still asks for login. Linux desktop builds need `libsecret-1-dev`; running on Linux needs a keyring (gnome-keyring/KWallet). Not yet checked on a real Android/iOS device.
 - Go test coverage (2026-12-02, in-memory + MySQL runs merged by `scripts/coverage_gate.py`): api 84.5% (in-memory alone 65.8%), auth 93.6%, config 87.8%, db ≈96% after 2026-12-07 (estimate from the in-memory run with the real driver; the authoring sandbox only had a stub driver and measured 78.6% without `Open`), httpx 99.1%, media 88.4%, objstore 89.4%, stripe 94.6% — all 8 packages at the 80% target once CI confirms the db figure. CI enforces per-package floors and needs both runs. `staticcheck` is not in CI yet.
 
 ## Environments
