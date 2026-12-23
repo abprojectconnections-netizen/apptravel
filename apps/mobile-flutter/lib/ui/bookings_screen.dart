@@ -153,7 +153,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             const SizedBox(height: 16),
             OutlinedButton(
               key: const Key('cancel-booking'),
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), foregroundColor: TepColors.danger),
+              style: TepButtons.dangerOutlined,
               onPressed: () => _cancel(b),
               child: const Text('ยกเลิกการจอง'),
             ),

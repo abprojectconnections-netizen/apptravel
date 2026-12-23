@@ -122,7 +122,7 @@ Future<void> _confirmDelete(BuildContext context) async {
             child: const Text('ยกเลิก')),
         FilledButton(
             key: const Key('delete-confirm'),
-            style: FilledButton.styleFrom(backgroundColor: TepColors.danger),
+            style: TepButtons.compact(TepButtons.danger),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('ลบบัญชี')),
       ],

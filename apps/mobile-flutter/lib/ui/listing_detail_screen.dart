@@ -26,7 +26,7 @@ class ListingDetailScreen extends StatelessWidget {
               Container(
                 height: 200,
                 decoration: BoxDecoration(
-                  gradient: gradientFromCss(l.imageUrl == null ? 'linear-gradient(135deg,#002765,#3988A2)' : ''),
+                  gradient: (l.imageUrl == null || l.imageUrl!.isEmpty) ? TepColors.sunset(l.id) : null,
                   image: (l.imageUrl != null && l.imageUrl!.isNotEmpty) ? DecorationImage(image: NetworkImage(l.imageUrl!), fit: BoxFit.cover) : null,
                 ),
                 alignment: Alignment.center,
@@ -35,7 +35,7 @@ class ListingDetailScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(typeLabels[l.type] ?? l.type, style: const TextStyle(color: TepColors.partner, fontWeight: FontWeight.w700)),
+                  Text(typeLabels[l.type] ?? l.type, style: const TextStyle(color: TepColors.primary, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(l.name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: TepColors.ink)),
                   const SizedBox(height: 6),

@@ -28,7 +28,7 @@ class TepCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: TepColors.card,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: TepColors.line)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TepRadius.lg), side: const BorderSide(color: TepColors.line)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
     );
@@ -69,27 +69,17 @@ class ListingThumb extends StatelessWidget {
   final double size;
   final int seed;
 
-  static const _palettes = [
-    ['#0b5ed7', '#2bb3c0'],
-    ['#1b7f5c', '#8bc34a'],
-    ['#0f766e', '#38bdf8'],
-    ['#002765', '#6366f1'],
-    ['#f59e0b', '#ef4444'],
-    ['#7c3aed', '#22c55e'],
-  ];
-
   @override
   Widget build(BuildContext context) {
-    final p = _palettes[seed % _palettes.length];
     final fallback = Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(gradient: gradientFromCss('${p[0]},${p[1]}'), borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(gradient: TepColors.sunset(seed), borderRadius: BorderRadius.circular(TepRadius.md)),
       child: Icon(typeIcon(type), color: Colors.white, size: size * 0.4),
     );
     if (imageUrl == null || imageUrl!.isEmpty) return fallback;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(TepRadius.md),
       child: Image.network(imageUrl!, width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
     );
   }
@@ -122,22 +112,25 @@ class ListingTile extends StatelessWidget {
       );
 }
 
+/// The one badge/pill style of the app (status labels, roles, counters).
+class Pill extends StatelessWidget {
+  const Pill(this.text, {super.key, this.color = TepColors.muted});
+  final String text;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(TepRadius.xl)),
+        child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12)),
+      );
+}
+
+/// Booking/payment status badge (same look and colour rules as the portal pills).
 class StatusBadge extends StatelessWidget {
   const StatusBadge(this.status, {super.key});
   final String status;
   @override
-  Widget build(BuildContext context) {
-    final color = switch (status) {
-      'confirmed' || 'completed' => TepColors.success,
-      'cancelled' => TepColors.danger,
-      _ => TepColors.accent,
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-      child: Text(statusLabels[status] ?? status, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12)),
-    );
-  }
+  Widget build(BuildContext context) => Pill(statusLabels[status] ?? status, color: TepColors.tone(status));
 }
 
 /// Generic async body: loading / error + retry / data.

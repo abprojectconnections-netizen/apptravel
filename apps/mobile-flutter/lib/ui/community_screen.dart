@@ -116,7 +116,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           const SizedBox(height: 10),
                           Container(
                             height: 130,
-                            decoration: BoxDecoration(gradient: gradientFromCss('#0b5ed7,#2bb3c0'), borderRadius: BorderRadius.circular(12)),
+                            decoration: BoxDecoration(gradient: TepColors.sunset(p.id), borderRadius: BorderRadius.circular(TepRadius.md)),
                             alignment: Alignment.center,
                             child: const Icon(Icons.image_rounded, color: Colors.white70, size: 40),
                           ),

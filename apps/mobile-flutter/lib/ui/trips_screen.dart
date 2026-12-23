@@ -27,7 +27,7 @@ class ItineraryView extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    SizedBox(width: 56, child: Text(it.time, maxLines: 1, style: const TextStyle(color: TepColors.partner, fontWeight: FontWeight.w700))),
+                    SizedBox(width: 56, child: Text(it.time, maxLines: 1, style: const TextStyle(color: TepColors.primary, fontWeight: FontWeight.w700))),
                     Expanded(child: Text(it.text)),
                   ]),
                 ),
