@@ -64,7 +64,7 @@ class _WalletScreenState extends State<WalletScreen> {
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   key: const Key('topup'),
-                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: TepColors.primary, minimumSize: const Size.fromHeight(46)),
+                  style: TepButtons.onBrand,
                   onPressed: _topUp,
                   icon: const Icon(Icons.add_rounded),
                   label: const Text('เติมเงิน'),

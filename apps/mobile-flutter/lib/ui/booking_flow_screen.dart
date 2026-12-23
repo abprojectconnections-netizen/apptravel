@@ -294,7 +294,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
           const SizedBox(height: 28),
           FilledButton(
             key: const Key('done'),
-            style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: TepColors.primary),
+            style: TepButtons.onBrand,
             onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
             child: const Text('กลับหน้าหลัก'),
           ),

@@ -170,7 +170,7 @@ class HomeScreen extends StatelessWidget {
                     width: 150,
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                        gradient: gradientFromCss(d.gradientCss),
+                        gradient: TepColors.sunset(d.id),
                         borderRadius: BorderRadius.circular(18)),
                     child: Column(
                         mainAxisAlignment: MainAxisAlignment.end,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../core/format.dart';
+import '../core/theme.dart';
 import '../data/models.dart';
 import 'listing_detail_screen.dart';
 import 'widgets/common.dart';
@@ -32,7 +33,7 @@ class CityGuideListScreen extends StatelessWidget {
                 child: Container(
                   height: 110,
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(gradient: gradientFromCss(d.gradientCss), borderRadius: BorderRadius.circular(18)),
+                  decoration: BoxDecoration(gradient: TepColors.sunset(d.id), borderRadius: BorderRadius.circular(18)),
                   alignment: Alignment.bottomLeft,
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(d.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
@@ -68,7 +69,7 @@ class CityGuideScreen extends StatelessWidget {
           return ListView(padding: EdgeInsets.zero, children: [
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(gradient: gradientFromCss(destination.gradientCss)),
+              decoration: BoxDecoration(gradient: TepColors.sunset(destination.id)),
               child: Text(destination.subtitle, style: const TextStyle(color: Colors.white, fontSize: 16)),
             ),
             if (page.items.isEmpty) const SizedBox(height: 300, child: EmptyState(Icons.explore_outlined, 'ยังไม่มีข้อมูลสำหรับเมืองนี้')),

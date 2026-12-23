@@ -56,7 +56,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
           FilledButton(
             key: const Key('confirm-delete-trip'),
-            style: FilledButton.styleFrom(backgroundColor: TepColors.danger),
+            style: TepButtons.compact(TepButtons.danger),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('ลบทริป'),
           ),

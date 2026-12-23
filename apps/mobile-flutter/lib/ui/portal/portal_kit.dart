@@ -7,6 +7,8 @@ import '../../data/api_client.dart';
 import '../../data/models.dart';
 import '../widgets/common.dart';
 
+export '../widgets/common.dart' show Pill;
+
 // ---- JSON helpers (portal pages work on the maps returned by ApiClient.portal) ----
 
 String str(Object? v) => v == null ? '' : '$v';
@@ -25,23 +27,7 @@ const ticketStatusLabels = {'open': 'รอตอบ', 'answered': 'ตอบแ
 const userStatusLabels = {'active': 'ใช้งาน', 'suspended': 'ถูกระงับ', 'deleted': 'ลบแล้ว'};
 const verificationLabels = {'none': 'ยังไม่ตรวจ', 'verified': 'ตรวจแล้ว', 'flagged': 'ผิดปกติ'};
 
-Color toneOf(String s) => switch (s) {
-      'approved' || 'published' || 'verified' || 'answered' || 'active' || 'completed' || 'confirmed' => TepColors.success,
-      'rejected' || 'suspended' || 'flagged' || 'cancelled' || 'archived' || 'deleted' => TepColors.danger,
-      _ => TepColors.accent,
-    };
-
-class Pill extends StatelessWidget {
-  const Pill(this.text, {super.key, this.color = TepColors.muted});
-  final String text;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-        child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12)),
-      );
-}
+Color toneOf(String s) => TepColors.tone(s);
 
 class StatePill extends StatelessWidget {
   const StatePill(this.state, this.labels, {super.key});
@@ -63,13 +49,16 @@ class KpiGrid extends StatelessWidget {
   const KpiGrid(this.items, {super.key});
   final List<Kpi> items;
   @override
-  Widget build(BuildContext context) => GridView.count(
+  // Fixed tile height and a max tile width: 2 columns on phones, 4-5 on desktop (no giant cards on wide screens).
+  Widget build(BuildContext context) => GridView(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        crossAxisCount: 2,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 1.6,
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 260,
+          mainAxisExtent: 112,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+        ),
         children: [
           for (final k in items)
             TepCard(
@@ -125,7 +114,7 @@ Future<bool> confirmDialog(BuildContext context, String title, String message) a
       content: Text(message),
       actions: [
         TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('ยกเลิก')),
-        TextButton(key: const Key('dialog-confirm'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('ยืนยัน')),
+        FilledButton(key: const Key('dialog-confirm'), style: TepButtons.compact(), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('ยืนยัน')),
       ],
     ),
   );
@@ -171,8 +160,9 @@ class _TextPromptState extends State<_TextPrompt> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('ยกเลิก')),
-          TextButton(
+          FilledButton(
             key: const Key('prompt-ok'),
+            style: TepButtons.compact(),
             onPressed: () {
               final t = _c.text.trim();
               if (widget.mandatory && t.isEmpty) return;
@@ -355,9 +345,8 @@ class _PortalListState extends State<PortalList> {
 
 /// Small compact button used inside list tiles (the theme's FilledButton is full-width by default).
 Widget tileButton(String label, VoidCallback? onPressed, {Key? key, bool danger = false, bool outlined = false}) {
-  final color = danger ? TepColors.danger : TepColors.primary;
   if (outlined) {
-    return OutlinedButton(key: key, onPressed: onPressed, style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38), foregroundColor: color, side: BorderSide(color: color)), child: Text(label));
+    return OutlinedButton(key: key, onPressed: onPressed, style: TepButtons.compact(danger ? TepButtons.dangerOutlined : null), child: Text(label));
   }
-  return FilledButton(key: key, onPressed: onPressed, style: FilledButton.styleFrom(minimumSize: const Size(0, 38), backgroundColor: color), child: Text(label));
+  return FilledButton(key: key, onPressed: onPressed, style: TepButtons.compact(danger ? TepButtons.danger : null), child: Text(label));
 }

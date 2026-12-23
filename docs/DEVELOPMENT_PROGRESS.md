@@ -134,3 +134,19 @@ A first startup using the default host ports collided with an existing MinIO sta
 - PR #6 CI: all 7 checks green; the first E2E run found a real bug (Flights asked for `limit=100`, API max 50 → 422) — fixed, mock client now enforces 1..50.
 - P4 secure token storage: `TokenStore` (`MemoryTokenStore` / `SecureTokenStore`), refresh token persisted after login/register/refresh and cleared on logout or a refused refresh (kept on a network error); `restoreSession()` at app start with a splash; refresh is single-flight so parallel 401s cannot reuse a rotated token (the API revokes the family on reuse). Tests: `test/session_restore_test.dart` (fake auth server with rotation). Web stays memory-only by decision.
 
+
+## Update 2026-12-15 — PR #7 merged (`0d5da81`, P4 session persistence); roadmap P6: staging (prepared, not deployed)
+- `docker-compose.staging.yml` (`APP_ENV=beta`): Caddy terminates TLS and is the only service with public ports; MySQL, Redis, Silo and the API stay on the private network. `deploy/staging/Caddyfile` serves `API_DOMAIN` and `MEDIA_DOMAIN` (presigned uploads keep their Host header).
+- API: `CORS_ALLOWED_ORIGINS` allowlist outside dev (https only, exact origins, `Vary: Origin`), validated at startup; `api -check-config` validates the environment and exits (deploy preflight).
+- `scripts/deploy-staging.sh`: refuses `__GENERATE__` values, live Stripe keys and example domains → build (previous image kept) → `-check-config` → MySQL backup → `up --wait` → bucket init → smoke test; `--check` and `--rollback`. `scripts/setup-env.sh --staging` creates `.env.staging`.
+- `scripts/smoke-test.sh`: health (MySQL+Redis), security headers/HSTS, catalog, 401 for anonymous `/v1/me`, register → login → `/v1/me` → delete with a throwaway account, CORS allow/deny.
+- Finding: Go demo logins are seeded only in dev, so staging has no shared demo passwords; the smoke test registers and deletes its own account.
+- CI job `staging` rehearses the whole runbook (preflight refusals, first deploy, redeploy with backup, rollback). Runbook: `docs/runbooks/staging.md`.
+
+## Update 2026-12-23 — UI consistency pass (Sunset Journey design system)
+- One main-menu layout for every shell: `TepAdaptiveNav` (`lib/ui/widgets/adaptive_nav.dart`) — bottom bar on phones, rail with the TEP mark from 840 px. The back-office portals (partner/staff/admin/moderator) now get the desktop rail too, with outlined/filled icon pairs like the traveler app.
+- Theme (`lib/core/theme.dart`): outlined/text button, FAB, card, dialog, bottom sheet, snackbar, tab bar, rail and nav-bar label themes; `TepRadius` scale; `TepButtons` variants (`danger`, `dangerOutlined`, `onBrand`, `compact(...)`) replace ad-hoc `styleFrom` calls (button heights were 38/40/46/50/52, outlined buttons were pill-shaped).
+- One badge: `Pill` moved to `widgets/common.dart`; `StatusBadge` and portal pills share `TepColors.tone` (pending states now use the AA-readable warning colour instead of yellow text).
+- Off-brand blue/green/purple gradients (listing thumbnails, destination cards, community image, listing header) replaced by the Sunset palette (`TepColors.sunset(id)`). Destination `gradientCss` from data is no longer used for display.
+- KPI grids: fixed tile height and max width (2 columns on phones, 4 on desktop, no oversized cards).
+- Tests: `test/design_system_test.dart` (tones, palette, button scale, portal rail). `flutter analyze` no errors; `flutter test` 90 passed, 7 skipped (Flutter 3.50.4 in the cloud sandbox).

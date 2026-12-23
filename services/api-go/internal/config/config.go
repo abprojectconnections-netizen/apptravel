@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -43,6 +44,32 @@ type Config struct {
 	// S3InternalEndpoint is how the API itself reaches the store (Docker: http://minio:9000).
 	// Defaults to S3Endpoint. Used to process uploads server-side (see /v1/media/finalize).
 	S3InternalEndpoint string
+
+	// CORSAllowedOrigins lists the browser origins (scheme://host[:port]) that may call the API outside dev,
+	// e.g. the staging web build. Dev always answers CORS with "*". Comma-separated in CORS_ALLOWED_ORIGINS.
+	CORSAllowedOrigins []string
+}
+
+func splitList(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// validOrigin accepts exactly scheme://host[:port] (no path, query, wildcard or trailing slash).
+func validOrigin(o string, requireHTTPS bool) bool {
+	u, err := url.Parse(o)
+	if err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil || strings.Contains(o, "*") {
+		return false
+	}
+	if u.Scheme == "https" {
+		return true
+	}
+	return u.Scheme == "http" && !requireHTTPS
 }
 
 func getenv(k, def string) string {
@@ -95,6 +122,7 @@ func Load() Config {
 		S3AccessKey:         getenv("S3_ACCESS_KEY", ""),
 		S3SecretKey:         getenv("S3_SECRET_KEY", ""),
 		S3InternalEndpoint:  getenv("S3_INTERNAL_ENDPOINT", getenv("S3_ENDPOINT", "")),
+		CORSAllowedOrigins:  splitList(getenv("CORS_ALLOWED_ORIGINS", "")),
 	}
 }
 
@@ -131,6 +159,11 @@ func (c Config) Validate() error {
 	}
 	if (c.S3AccessKey == "") != (c.S3SecretKey == "") {
 		errs = append(errs, errors.New("S3_ACCESS_KEY and S3_SECRET_KEY must be set together"))
+	}
+	for _, o := range c.CORSAllowedOrigins {
+		if !validOrigin(o, c.AppEnv != "dev") {
+			errs = append(errs, fmt.Errorf("CORS_ALLOWED_ORIGINS entry %q must be scheme://host[:port] (https outside dev, no path or wildcard)", o))
+		}
 	}
 	if c.AppEnv == "production" {
 		if !c.MockPayment && c.WebhookSecret == "" {

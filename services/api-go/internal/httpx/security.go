@@ -121,3 +121,34 @@ func rateLimit(next http.Handler, lim Limits, now func() time.Time) http.Handler
 		next.ServeHTTP(w, r)
 	})
 }
+
+// CORSAllowlist answers cross-origin requests only for the listed origins (exact match, e.g.
+// "https://staging.example.com"). Used outside dev, where the wildcard CORS of Chain is off, so a
+// hosted web build on another origin can call the API. An empty list returns next unchanged.
+func CORSAllowlist(next http.Handler, origins []string) http.Handler {
+	if len(origins) == 0 {
+		return next
+	}
+	allowed := make(map[string]bool, len(origins))
+	for _, o := range origins {
+		allowed[o] = true
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		w.Header().Add("Vary", "Origin")
+		if origin == "" || !allowed[origin] {
+			next.ServeHTTP(w, r)
+			return
+		}
+		h := w.Header()
+		h.Set("Access-Control-Allow-Origin", origin)
+		h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key")
+		h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		h.Set("Access-Control-Max-Age", "600")
+		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
